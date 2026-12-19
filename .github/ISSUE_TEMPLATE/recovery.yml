@@ -1,0 +1,23 @@
+name: Recovery case
+description: Propose a deterministic failure example or report an incorrect verdict
+title: "[Recovery] "
+body:
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: Include the CLI command, Python and adapter versions. Use synthetic data only.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: What committed and what could the worker see?
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Actual and expected recovery verdict
+    validations:
+      required: true

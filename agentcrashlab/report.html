@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';script-src 'unsafe-inline';img-src data:">
+<title>AgentCrashLab · Recovery report</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f5ef;color:#17221e;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+main,header>div{width:min(1190px,92%);margin:auto}header{background:#142820;color:white}
+header>div,.row,.brand,nav,.tools{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header>div{height:68px}.brand{font-weight:700;letter-spacing:-.8px;font-size:22px}.brand svg{width:34px}
+.tag,small,code,label,th,.ver,b{font:600 11px/1.5 ui-monospace,Consolas,monospace;letter-spacing:.065em;text-transform:uppercase}
+.ver{color:#bdd3c9}header .tag{color:#c0f78e}h1{font-size:clamp(32px,4vw,50px);line-height:1.03;letter-spacing:-.054em;margin:36px 0 10px}p{margin:6px 0 20px;color:#56655f}h2{font-size:20px;letter-spacing:-.5px;margin:0}
+#stats{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));margin:6px 0 30px}
+.card,article,.list{background:#fff;border:1px solid #d8ddd5;border-radius:14px;overflow:hidden}
+.card{padding:20px 24px;position:relative}.card .row{align-items:end}.big{font-size:42px;line-height:1.1;letter-spacing:-2px;font-weight:650}.big span{color:#717c73;font-size:24px}.strip{display:flex;gap:4px;margin:17px 0}.strip span{height:10px;border-radius:2px;flex:1;background:#208865}.strip .bad{background:#e3653c}.strip .human{background:#e2a322}
+.ok,.fail,.human,.neutral{padding:4px 9px;border-radius:5px;display:inline-block;color:#156444;background:#dff5e9;font:600 12px/1.4 monospace}
+.fail{color:#a33412;background:#ffe7db}.human{color:#865600;background:#fff1cb}.neutral{color:#45554e;background:#eef1eb}
+small,label,th{color:#65736b}code{font-size:12px;text-transform:none;letter-spacing:0;overflow-wrap:anywhere}
+.tools{flex-wrap:wrap;margin-bottom:12px}nav{flex-wrap:wrap;gap:8px}select,button{cursor:pointer;color:inherit;background:white;padding:9px 12px;border:1px solid #cdd4cb;border-radius:7px;font:inherit;font-size:13px}
+button:hover,select:hover{background:#eff8e9}button:focus-visible,select:focus-visible{outline:3px solid #007159;outline-offset:-3px}
+.grid{display:grid;grid-template-columns:1.15fr 1fr;align-items:start;gap:16px}.list{max-height:568px;overflow:auto}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:13px}th{background:#e9ede6;position:sticky;top:0;z-index:2}
+th,td{padding:12px 14px;border-bottom:1px solid #e8eae6}tr:last-child td{border-bottom:none}tbody tr{cursor:pointer;position:relative}td button{border:0;background:transparent;padding:0;text-align:left;font-weight:600}
+td button:after{content:'';position:absolute;inset:0}tr.selected{background:#edf7ea;box-shadow:inset 4px 0 #208865}tr:hover{background:#f4f9ef}td small{display:block;font-size:10px;letter-spacing:0;margin-top:2px;text-transform:none}
+article{padding:22px 24px}article h2{margin:3px 0 10px;overflow-wrap:anywhere}.trace{margin:16px 0 0;padding:0;list-style:none}
+.trace li{display:flex;align-items:baseline;position:relative;gap:12px;margin-left:6px;border-left:1px solid #d6ddd1;padding:0 0 13px 16px;font-size:13px}
+.trace li:last-child{border:0;padding-bottom:0}.trace li:before{content:'';position:absolute;width:9px;height:9px;border-radius:50%;background:#298765;left:-5px;top:5px;box-shadow:0 0 0 3px white}.trace li.alarm:before{background:#e3653c}.alarm{color:#a43818;font-weight:600}
+.trace small{min-width:42px;font-weight:400}.trace code{margin-left:auto;font-weight:400;text-align:right;color:#56655f}
+.notes{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.info{font-size:13px;color:#56655f}.summary{background:#f5f6f2;border-radius:8px;padding:12px;font-size:13px;display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between}
+details{padding:16px 20px;margin:18px 0;border:1px solid #d8ddd5;border-radius:12px;background:white;overflow:auto}
+summary{cursor:pointer;font-weight:600}footer{padding:4px 0 34px;font-size:13px;color:#627069}footer p{max-width:800px}
+@media(max-width:920px){.grid{grid-template-columns:1fr}.list{max-height:340px}.ver{display:none}.card,article{padding:16px}th,td{padding:10px 8px}.tools{align-items:start}nav{gap:4px}select{max-width:42vw}header .tag{font-size:9px}.brand{font-size:18px}#stats{gap:10px;grid-template-columns:1fr}.trace li{gap:6px}.row{flex-wrap:wrap}}
+</style></head>
+<body>
+<header><div><div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="#c0f78e"/><path d="M4 21h8l4-12 7 22 5-14 3 4h5" stroke="#142820" fill="none" stroke-width="3.4" stroke-linejoin="round"/></svg>AgentCrashLab<span class="ver" id="ver"></span></div><span class="tag">Local run &nbsp; / &nbsp; Synthetic data</span></div></header>
+<main>
+<h1>Recovery report</h1><p id="summary"></p>
+<section id="stats" aria-label="Policy comparison"></section>
+<div class="tools"><h2 id="count"></h2><nav aria-label="Filter cases">
+<select aria-label="Scenario" id="scenario"></select><select aria-label="Policy" id="policy"></select>
+<select id="outcome" aria-label="Outcome"><option value="">All outcomes</option><option value="pass">Passed</option><option value="fail">Failed</option><option value="human">Human review</option></select>
+<button id="clear">Reset</button></nav></div>
+<div class="grid">
+<div class="list"><table><thead><tr><th>Scenario / cut</th><th>Policy</th><th>Effects</th><th>Verdict</th></tr></thead><tbody id="cases"></tbody></table></div>
+<article id="detail" aria-live="polite"></article>
+</div>
+<details><summary>Gate failure rates for cases that entered IN_DOUBT</summary>
+<p class="info">Each cell counts affected cases once. A single case can fail several gates. A dash means no cases entered IN_DOUBT.</p><table id="rates"></table></details>
+<footer><p>A pass means the policy met the lab's recovery rules. A handoff leaves the external outcome open. Ticks are simulated time. Only the evaluator can see every provider commit in this view.</p>AgentCrashLab &nbsp; / &nbsp; Recovery testing by Mohammed Tariq</footer>
+</main>
+<script type="application/json" id="dataset">__RUN_DATA__</script>
+<script>
+const data=JSON.parse(document.getElementById('dataset').textContent);
+const rows=data.cases, $=id=>document.getElementById(id);
+function make(parent,tag,text,cls=''){const el=document.createElement(tag);el.textContent=text;el.className=cls;parent.append(el);return el}
+const pretty=s=>s.replaceAll('_',' '), capitalize=s=>s[0].toUpperCase()+s.slice(1);
+const unique=key=>[...new Set(rows.map(r=>r[key]))];
+$('ver').textContent='v'+data.version;
+$('summary').textContent=[rows.length+' cases',unique('scenario').length+' scenarios',unique('cut').length+' execution paths',rows[0].adapter+' adapter'].join('   /   ');
+for(const [key,label] of [['scenario','All scenarios'],['policy','All policies']]){
+  $(key).add(new Option(label,''));unique(key).forEach(v=>$(key).add(new Option(capitalize(v),v)));
+}
+for(const [name,s] of Object.entries(data.by_policy)){
+  const card=make($('stats'),'section','','card');
+  const top=make(card,'div','','row'),wrap=make(top,'div','');
+  make(wrap,'small',name+' policy');
+  make(wrap,'h2',s.total===s.passed?'All checks passed':(s.total-s.passed)+' cases failed');
+  const score=make(top,'div',s.passed,'big');make(score,'span',' / '+s.total);
+  const strip=make(card,'div','','strip');
+  rows.filter(r=>r.policy===name).forEach(r=>{make(strip,'span','',!r.passed?'bad':r.status==='escalated'?'human':'').title=r.scenario+' / '+r.cut+' / '+r.status});
+  const bottom=make(card,'div','','row info');
+  make(bottom,'span',s.violations.duplicate+' duplicate cases');make(bottom,'span',s.violations.blind_retry+' blind retries');make(bottom,'span',s.escalated+' handoffs');
+}
+const labels={intent:'Intent saved',call:'Tool called',committed:'Provider committed',deduplicated:'Original receipt reused',response:'Receipt returned',crash:'Worker stopped',in_doubt:'Restarted in doubt',decision:'Decision saved',restored:'Checkpoint restored',wait:'Waited',lookup:'Provider lookup',handoff:'Sent for review',conflict:'Key conflict'};
+function select(row,tr){
+  document.querySelectorAll('tbody tr').forEach(t=>t.classList.toggle('selected',t===tr));
+  const panel=$('detail'); panel.replaceChildren();
+  make(panel,'small',row.adapter+' / '+row.policy+' / '+row.scenario);
+  make(panel,'h2',({after_commit:'After commit, before response',before_send:'Before the first tool call',after_response:'After response, before checkpoint',after_checkpoint:'After the checkpoint',clean:'No interruption'})[row.cut]);
+  const counts=make(panel,'div','','summary');
+  make(counts,'span','Calls   '+row.calls);make(counts,'span','Effects   '+row.effects);make(counts,'span','Evidence   '+pretty(row.evidence||'none'));
+  const notes=make(panel,'div','','notes');
+  row.gates.forEach(g=>make(notes,'span',pretty(g),'fail'));
+  if(!row.gates.length)make(notes,'span',row.status,row.status==='escalated'?'human':'ok');
+  const trace=make(panel,'ol','','trace');
+  row.trace.forEach((e,i)=>{
+    const li=make(trace,'li','',e.kind==='crash'?'alarm':'');
+    make(li,'small',e.phase==='initial'?'Init':'T+'+e.tick);
+    make(li,'span',labels[e.kind]||e.kind);
+    const value=e.kind==='lookup'?(e.result||'unknown'):e.kind==='call'?(e.key===row.trace[0].key?'original key':'new key'):e.status||e.receipt||e.point||e.operation||(e.ticks?e.ticks+' tick':'');
+    make(li,'code',pretty(value));
+  });
+}
+function filter(){
+  const body=$('cases');body.replaceChildren();$('detail').replaceChildren();
+  const outcome=$('outcome').value;
+  const selected=rows.filter(r=>(!$('scenario').value||r.scenario===$('scenario').value)&&(!$('policy').value||r.policy===$('policy').value)&&(!outcome||(outcome==='human'?r.status==='escalated':r.passed===(outcome==='pass'))));
+  $('count').textContent='Case explorer · '+selected.length;
+  selected.forEach((r,i)=>{
+    const tr=make(body,'tr','');const cell=make(tr,'td','');
+    const btn=make(cell,'button',capitalize(r.scenario));make(btn,'small',pretty(r.cut));
+    make(tr,'td',r.policy);make(tr,'td',r.effects);
+    make(make(tr,'td',''),'span',!r.passed?'Fail':r.status==='escalated'?'Review':'Pass',!r.passed?'fail':r.status==='escalated'?'human':'ok');
+    btn.onclick=()=>select(r,tr);if(!i)select(r,tr);
+  });
+  if(!selected.length)make($('detail'),'p','No matching cases. Reset the filters to see all trials.');
+  body.parentElement.parentElement.scrollTop=0;
+}
+document.querySelectorAll('select').forEach(s=>s.onchange=filter);
+$('clear').onclick=()=>{document.querySelectorAll('select').forEach(s=>s.value='');filter()};
+const header=make($('rates'),'tr','');make(header,'th','Gate');
+Object.keys(data.by_policy).forEach(n=>make(header,'th',n));
+for(const k of Object.keys(data.summary.violations)){
+ const tr=make($('rates'),'tr','');make(tr,'td',pretty(k));
+ for(const s of Object.values(data.by_policy)){
+ const value=s.in_doubt_rates[k];make(tr,'td',value===null?'—':Math.round(value*1000)/10+'%   ('+Math.round(value*s.in_doubt)+'/'+s.in_doubt+')');
+ }}
+filter();
+</script></body></html>
