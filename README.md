@@ -8,7 +8,11 @@
 
 Python 3.10+ · MIT · No API key · Zero runtime dependencies for the core
 
+[![Recovery checks](https://github.com/xmohamedtariq/AgentCrashLab/actions/workflows/ci.yml/badge.svg)](https://github.com/xmohamedtariq/AgentCrashLab/actions/workflows/ci.yml) · [Download the latest release](https://github.com/xmohamedtariq/AgentCrashLab/releases/latest)
+
 ## Quick start
+
+**Explore without installing Python.** Download the HTML report from [Releases](https://github.com/xmohamedtariq/AgentCrashLab/releases) and open it locally. The filters and trace viewer work offline.
 
 Run from source on macOS, Linux or Windows. On Windows you can replace `python` with `py`.
 
