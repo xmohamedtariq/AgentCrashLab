@@ -1,5 +1,7 @@
 # AgentCrashLab
 
+**[Open live playground](https://xmohamedtariq.github.io/AgentCrashLab/)** · [Recovery dashboard](https://xmohamedtariq.github.io/AgentCrashLab/#dashboard) · [Interactive docs](https://xmohamedtariq.github.io/AgentCrashLab/#docs)
+
 ![A $42 payment commits before the crash. A new key charges twice. Reusing the key returns the first receipt.](assets/overview.svg)
 
 **Test what your agent does when a tool succeeds and the process dies before saving the result.** Run a real worker crash against a simulated service, restart in a fresh process and check every decision against an independent SQLite ledger.
@@ -12,7 +14,13 @@ Python 3.10+ · MIT · No API key · Zero runtime dependencies for the core
 
 ## Quick start
 
-**Explore without installing Python.** Download the HTML report from [Releases](https://github.com/xmohamedtariq/AgentCrashLab/releases) and open it locally. The filters and trace viewer work offline.
+**Try the [$42 crash in your browser](https://xmohamedtariq.github.io/AgentCrashLab/#playground?scenario=payment&cut=after_commit&policy=naive).** Run it once, then switch to [guarded recovery](https://xmohamedtariq.github.io/AgentCrashLab/#playground?scenario=payment&cut=after_commit&policy=guarded). Both policies say the payment succeeded. Check the receipts to see how many times it happened.
+
+[![Live playground showing the two charges in the payment simulation](assets/playground.webp)](https://xmohamedtariq.github.io/AgentCrashLab/)
+
+The browser simulates 60 cases across four policies. [CI](.github/workflows/ci.yml) checks the JavaScript traces against the Python workers. The CLI demo below focuses on the 30 cases for the naive and guarded policies.
+
+**Explore offline.** Download the HTML report from [Releases](https://github.com/xmohamedtariq/AgentCrashLab/releases) and open it locally. The filters and trace viewer work offline.
 
 Run from source on macOS, Linux or Windows. On Windows you can replace `python` with `py`.
 

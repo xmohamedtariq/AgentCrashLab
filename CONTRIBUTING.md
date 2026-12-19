@@ -25,3 +25,9 @@ For a core-only change, `python -m unittest discover -v` works with the standard
 5. Use a small pull request that describes the observed behavior and the verification commands.
 
 For a security concern use GitHub private vulnerability reporting if available or the contact link on the maintainer's profile. Do not post credentials or private traces in an issue.
+
+## Browser playground
+
+Serve the static site with `python -m http.server 8000 --directory web` and open <http://localhost:8000/>. No npm install is necessary. With Node 20+ on your PATH, run `python tools/check_web.py` from the project root. This checks every browser event, receipt and verdict against the Python CLI model. If you change a provider contract, update both implementations and the dashboard copy together.
+
+The public site serves the contents of `web/` at the root of the `gh-pages` branch. Publish only that directory after checks pass. Keep the included Geist and Lucide license files with their assets.

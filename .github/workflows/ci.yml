@@ -39,6 +39,11 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install ".[dev,fastmcp,langgraph,agents]"
       - run: ruff check . && ruff format --check .
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - name: Compare all browser simulations with Python worker traces
+        run: python tools/check_web.py
       - run: python -m unittest tests.test_adapters -v
       - run: python -m build
       - run: agentcrashlab test
