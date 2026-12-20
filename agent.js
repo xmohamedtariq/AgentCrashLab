@@ -6,7 +6,7 @@ import {
   reasons,
   isAqua,
 } from "./quality.js";
-import { gateway, sample } from "./profile.js";
+import { gateway, sample } from "./profile.js?v=4";
 import { scenarios, gates } from "./engine.js";
 import {
   tests,
@@ -39,7 +39,7 @@ const tag = (name, title) => `<span class="ac-tag ${name}">${title}</span>`;
 const duration = (ms) =>
   ms === null ? "—" : ms < 1000 ? ms + " ms" : (ms / 1000).toFixed(2) + " s";
 const info = {
-  aqua: "Check four fixed AquaMind routes through an AgentCrashLab gateway. No dataset or live action is sent.",
+  aqua: "Run four fixed checks on the AquaMind API. No dataset or API key is needed. The first request may take a minute while the gateway starts.",
   api: "Send JSON to a full POST endpoint. Map your request and response below.",
   chat: "Use a Chat Completions endpoint that accepts messages and non-streaming replies.",
   mcp: "Call a read-only agent tool via Streamable HTTP. Enter the tool name and map its arguments.",
@@ -328,6 +328,7 @@ export function mountAgent(ui, encoded) {
  <label>Reply path<input id="ac-path" placeholder="Auto-detect or data.answer" maxlength="200"></label><p>Use {{prompt}} for the question and {{session}} for a conversation ID. Separate nested keys with dots.</p></details>`
      : ""
  }`;
+
     if ($("ac-auth"))
       $("ac-auth").onchange = () => {
         $("ac-secret").hidden = val("auth") === "none";
@@ -483,6 +484,7 @@ export function mountAgent(ui, encoded) {
   $("ac-stop").hidden = true;
   $("ac-stop").onclick = prior;
   fields();
+  if (location.hash === "#test?agent=aquamind") $("ac-aqua").click();
   function config(list) {
     if (!validLabel(val("label")))
       throw Error(
@@ -492,7 +494,7 @@ export function mountAgent(ui, encoded) {
       mode,
       prompt: val("prompt"),
       expected: val("expect"),
-      timeout: Number(val("time") || 90),
+      timeout: mode === "aqua" ? 120 : Number(val("time") || 90),
       limitMs: Number(val("maxms")),
       limitUsd: Number(val("maxusd")),
       name: val("name"),
