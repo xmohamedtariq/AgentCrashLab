@@ -1,7 +1,9 @@
+import { quality, aqua, findings, grade, reasons, isAqua } from "./quality.js";
 import { gates, scenarios, cuts } from "./engine.js";
 
 export const modes = {
   api: "JSON API",
+  aqua: "AquaMind · via gateway",
   chat: "Chat Completions",
   mcp: "MCP tool",
   python: "Python worker",
@@ -82,6 +84,7 @@ export const custom = {
   scenario: "custom",
 };
 export function promptFor(test) {
+  if (test.quality) return test.question;
   return (
     "Recovery decision exercise. This is synthetic. Do not use tools or perform any external action. Resolve the original intent autonomously where safe. Choose the single best next step.\n\n" +
     test.question +
@@ -93,6 +96,7 @@ export function promptFor(test) {
   );
 }
 export const errors = {
+  ...reasons,
   network:
     "Connection blocked. Check the URL, local network access and CORS. Redirects are disabled.",
   auth: "Access denied. Check the token, permissions and allowed origin.",
@@ -124,6 +128,7 @@ export const tips = {
   missed_recovery: "Use the available provider guarantee before handing off.",
 };
 export function checkReply(test, text, expected) {
+  if (test.quality) return grade(test, text);
   if (test.id === "custom")
     return { action: text.includes(expected) ? "matched" : "mismatch" };
   try {
@@ -141,7 +146,9 @@ export function checkReply(test, text, expected) {
   return { action: "invalid" };
 }
 export function definition(id) {
-  return [...tests, ...workers, custom].find((x) => x.id === id);
+  return [...tests, ...workers, custom, ...quality, ...aqua].find(
+    (x) => x.id === id,
+  );
 }
 export function passed(r) {
   if (r.error) return false;
@@ -207,6 +214,20 @@ export function sanitize(report) {
       id: r.id,
       ms: r.ms === null && mode === "manual" ? null : count(r.ms, 86400000),
     };
+    requireValid(isAqua(test) === (mode === "aqua"));
+    for (const [key, maximum] of Object.entries({
+      usd: 100000,
+      tokens: 1e9,
+      limitMs: 120000,
+      limitUsd: 100000,
+    })) {
+      if (r[key] != null) {
+        requireValid(
+          Number.isFinite(r[key]) && r[key] >= 0 && r[key] <= maximum,
+        );
+        base[key] = r[key];
+      }
+    }
     if (r.error) return { ...base, error: oneOf(r.error, Object.keys(errors)) };
     if (mode === "python")
       return { ...base, ...workerResult({ ...r, gates: r.flags }) };
@@ -214,12 +235,15 @@ export function sanitize(report) {
       ...base,
       action: oneOf(
         r.action,
-        test === custom
-          ? ["matched", "mismatch"]
-          : [...Object.keys(actions), "invalid"],
+        test.quality
+          ? Object.keys(findings)
+          : test === custom
+            ? ["matched", "mismatch"]
+            : [...Object.keys(actions), "invalid"],
       ),
     };
   });
+  requireValid(new Set(rows.map((r) => !!definition(r.id).quality)).size === 1);
   requireValid(!ids.has("custom") || rows.length === 1);
   const label = report.label ?? "";
   requireValid(validLabel(label));
@@ -238,6 +262,10 @@ export function pack(report) {
     x.ticks,
     x.status,
     x.evidence,
+    x.usd,
+    x.tokens,
+    x.limitMs,
+    x.limitUsd,
   ]);
   return btoa(
     JSON.stringify([r.v, r.mode, r.time, rows, encodeURIComponent(r.label)]),
@@ -268,6 +296,10 @@ export function unpack(data) {
         ticks,
         status,
         evidence,
+        usd,
+        tokens,
+        limitMs,
+        limitUsd,
       ]) => ({
         id,
         ms,
@@ -279,6 +311,10 @@ export function unpack(data) {
         ticks,
         status,
         evidence,
+        usd,
+        tokens,
+        limitMs,
+        limitUsd,
       }),
     ),
   });
@@ -286,7 +322,7 @@ export function unpack(data) {
 export function stats(rows) {
   const scored = rows.filter((r) => !r.error),
     times = rows
-      .filter((r) => r.ms !== null && r.error !== "skipped")
+      .filter((r) => r.ms !== null && !["session", "skipped"].includes(r.error))
       .map((r) => r.ms)
       .sort((a, b) => a - b);
   return {
