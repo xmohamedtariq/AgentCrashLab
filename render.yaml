@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: agentcrashlab-gateway
+    runtime: python
+    plan: free
+    buildCommand: pip install -r gateway/requirements.txt
+    startCommand: gunicorn --bind 0.0.0.0:$PORT --workers 1 --threads 6 --timeout 65 gateway.app:application
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    buildFilter:
+      paths:
+        - gateway/**
+        - render.yaml
