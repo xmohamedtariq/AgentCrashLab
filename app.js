@@ -1,3 +1,5 @@
+import { mountAgent } from "./agent.js";
+let leaveAgent;
 import {
   scenarios,
   cuts,
@@ -16,7 +18,7 @@ const root = $("main"),
   modal = $("dialog");
 const repo = "https://github.com/xmohamedtariq/AgentCrashLab";
 const glyph = (action, name, title) =>
-  `<button data-do="${action}" title="${title}" aria-label="${title}" class="plain square">${icon(name)}</button>`;
+  `<button type="button" data-do="${action}" title="${title}" aria-label="${title}" class="plain square">${icon(name)}</button>`;
 const btn = (action, name, label, cls = "") =>
   `<button class="${cls}" data-do="${action}">${icon(name)}${label}</button>`;
 const opt = (values, val) =>
@@ -527,7 +529,7 @@ function docs() {
       "Reproduce a browser case in a real Python worker.",
       btn("new", "flask-conical", "Open playground", "primary"),
     ) +
-    `<div class="guide"><section class="panel"><h2>${icon("terminal")}Quick start</h2>${installPanel()}</section>
+    `<div class="guide"><section class="panel"><h2>${icon("bot")}Test Your Agent</h2><p>Connect an agent API, Chat Completions endpoint or read-only MCP tool. Use Paste replies for a chat-only agent. For a process crash and ledger checks, run your trusted recovery function with Python worker.</p><p>Shared links contain redacted, editable results. No agent tests are written to playground history.</p><a class="textlink" href="#test">Set up your test →</a></section><section class="panel"><h2>${icon("terminal")}Quick start</h2>${installPanel()}</section>
  <section class="panel"><h2>${icon("layers")}How the simulator works</h2>
  <p>The browser calculates a deterministic trace in JavaScript. The Python CLI stops a worker process and starts a new one. The provider stores its receipts in a separate SQLite ledger. Both use synthetic operations.</p>
  <p>In the browser, select a crash point and a recovery policy. The preview shows the full outcome. Press Run simulation to watch the individual events. Click a numbered stage to change the interruption point. Use the playback controls to pause or skip to the end.</p>
@@ -551,6 +553,8 @@ function aboutPolicies() {
     .join("");
 }
 function go() {
+  leaveAgent?.();
+  leaveAgent = undefined;
   stop();
   document.body.classList.remove("noscroll");
   document
@@ -558,7 +562,12 @@ function go() {
     .forEach((node) => (node.inert = false));
   modal.close();
   const [id, params] = location.hash.slice(1).split("?");
-  page = ["dashboard", "docs"].includes(id) ? id : "playground";
+  page =
+    id === "report"
+      ? "test"
+      : ["dashboard", "docs", "test"].includes(id)
+        ? id
+        : "playground";
   if (page === "playground" && params) {
     const next = Object.fromEntries(new URLSearchParams(params));
     if (valid(next)) cfg = cfgOf(next);
@@ -573,11 +582,17 @@ function go() {
   document.title =
     "AgentCrashLab — " +
     {
+      test: id === "report" ? "Agent test report" : "Test Your Agent",
       dashboard: "Recovery Dashboard",
       docs: "Documentation",
       playground: "Live Playground",
     }[page];
-  ({ playground, dashboard, docs })[page]();
+  if (page === "test")
+    leaveAgent = mountAgent(
+      { root, icon, show, copy, saveJSON, codeBlock, intro },
+      id === "report" ? params || "" : undefined,
+    );
+  else ({ playground, dashboard, docs })[page]();
   window.scrollTo(0, 0);
 }
 const actions = {
