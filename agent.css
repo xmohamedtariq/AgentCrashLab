@@ -649,23 +649,6 @@
 .ac button[aria-expanded] {
   flex: none;
 }
-#ac-example {
-  display: flex;
-  gap: 10px;
-  background: var(--tint);
-}
-#ac-example .icon {
-  color: var(--blue);
-}
-#ac-example .textlink,
-#ac-example p {
-  margin: 6px 0;
-}
-#ac-example button {
-  padding: 0;
-  height: 26px;
-  color: var(--blue);
-}
 #ac-ping {
   width: 100%;
   margin-top: 18px;

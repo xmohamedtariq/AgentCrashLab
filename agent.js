@@ -1,12 +1,13 @@
 import {
   quality,
-  aqua,
+  allChecks,
+  standard,
+  requiresApi,
+  maxRequests,
   qualityDetail,
   usageSummary,
   reasons,
-  isAqua,
-} from "./quality.js";
-import { gateway, sample } from "./profile.js?v=4";
+} from "./quality.js?v=scan100";
 import { scenarios, gates } from "./engine.js";
 import {
   tests,
@@ -25,8 +26,8 @@ import {
   validLabel,
   pack,
   unpack,
-} from "./checks.js?v=3";
-import { execute, endpoint, template } from "./transport.js?v=3";
+} from "./checks.js?v=scan100";
+import { execute, endpoint, template } from "./transport.js?v=scan100";
 
 const runner = "http://127.0.0.1:8765/run";
 const site = "https://xmohamedtariq.github.io/AgentCrashLab/";
@@ -39,7 +40,6 @@ const tag = (name, title) => `<span class="ac-tag ${name}">${title}</span>`;
 const duration = (ms) =>
   ms === null ? "—" : ms < 1000 ? ms + " ms" : (ms / 1000).toFixed(2) + " s";
 const info = {
-  aqua: "Run four fixed checks on the AquaMind API. No dataset or API key is needed. The first request may take a minute while the gateway starts.",
   api: "Send JSON to a full POST endpoint. Map your request and response below.",
   chat: "Use a Chat Completions endpoint that accepts messages and non-streaming replies.",
   mcp: "Call a read-only agent tool via Streamable HTTP. Enter the tool name and map its arguments.",
@@ -52,8 +52,8 @@ const playbook = `git clone https://github.com/xmohamedtariq/AgentCrashLab.git
 cd AgentCrashLab
 python tools/agent_runner.py --policy examples.my_policy:recover`;
 export const scope = (mode) =>
-  mode === "aqua"
-    ? "AquaMind API · preset routing checks · no production actions"
+  mode === "sample"
+    ? "Illustrative data only · no endpoint contacted"
     : mode === "python"
       ? "Local Python worker · crash and restart against a simulated provider"
       : mode === "manual"
@@ -61,9 +61,7 @@ export const scope = (mode) =>
         : "Live endpoint · synthetic prompts · no process crash or ledger verification";
 const heading = (r) =>
   definition(r.id)?.quality
-    ? isAqua(definition(r.id))
-      ? "AquaMind route"
-      : "Quality check"
+    ? "Quality check"
     : r.id === "custom"
       ? "Custom check"
       : r.flags
@@ -71,6 +69,12 @@ const heading = (r) =>
         : "Recovery decision";
 export function outcome(r) {
   const t = definition(r.id);
+  if (r.error === "skipped")
+    return {
+      observed: "Skipped",
+      expected: t.reference || "A valid response",
+      advice: "Run this check to collect a result.",
+    };
   if (t.quality && (!r.error || reasons[r.error])) return qualityDetail(t, r);
 
   if (r.error)
@@ -135,7 +139,7 @@ export function mountAgent(ui, encoded) {
       });
     $("ac-print").onclick = async () => {
       try {
-        const { downloadPDF } = await import("./pdf.js?v=1");
+        const { downloadPDF } = await import("./pdf.js?v=scan100");
         downloadPDF(data, outcome, scope(data.mode), shared);
       } catch {
         window.print();
@@ -220,12 +224,12 @@ export function mountAgent(ui, encoded) {
  ]
    .map(([k, v]) => `<div><small>${k}</small><strong>${v}</strong></div>`)
    .join("")}</div></section>
- <div class="ac-note">${icon("info")}<span>${location.hash === "#test?sample=aquamind" ? "Recorded AquaMind run via the local gateway. " : shared ? "Shared snapshot · Editable and unverified. " : ""}Results apply only to these cases. Unscored requests are excluded from the pass rate. ${mode !== "manual" ? "Latency includes the full request per case." : ""}</span></div>
+ <div class="ac-note">${icon("info")}<span>${shared ? "Shared snapshot · Editable and unverified. " : ""}Results apply only to these cases. Unscored requests are excluded from the pass rate. ${mode !== "manual" ? "Latency includes the full request per case." : ""}</span></div>
  ${
    !suite
      ? ""
      : `<div class="ac-insights"><div><small>Coverage</small><strong>${score} / ${rows.length}</strong><small>Cases scored</small></div><div><small>Reported spend</small><strong>${usage.reportedUsd === null ? "Unavailable" : "$" + usage.reportedUsd}</strong><small>${usage.priced} of ${usage.attempts} cases priced</small></div><div><small>Total tokens</small><strong>${usage.reportedTokens ?? "Unavailable"}</strong><small>${usage.counted} of ${usage.attempts} cases metered</small></div></div>
- <section class="panel ac-matrix"><h2>${icon("gauge")}${mode === "aqua" ? "Route checks" : "Quality breakdown"}</h2><div>${rows.map((r) => `<a href="#review-${r.id}" data-jump="${r.id}">${rowIcon(definition(r.id))}<b>${definition(r.id).title}</b>${r.error ? tag("warn", "Unscored") : passed(r) ? tag("pass", "Passed") : tag("fail", "Failed")}</a>`).join("")}</div><p>${mode === "aqua" ? "AquaMind routing probes with fixed, synthetic inputs. These do not exercise the complete model or measure all eight dimensions." : "One narrow probe per selected dimension. A pass does not certify production behavior."} ${evidence ? "See unscored cases for missing evidence." : ""}</p></section>`
+ <section class="panel ac-matrix"><h2>${icon("gauge")}Quality breakdown</h2><div>${rows.map((r) => `<a href="#review-${r.id}" data-jump="${r.id}">${rowIcon(definition(r.id))}<b>${definition(r.id).title}</b>${r.error ? tag("warn", "Unscored") : passed(r) ? tag("pass", "Passed") : tag("fail", "Failed")}</a>`).join("")}</div><p>Each check covers one specific behavior. ${evidence ? "See unscored cases for missing evidence." : ""}</p></section>`
  }
  <section class="panel ac-audit"><div class="between"><h2>${icon("list-tree")}Case review</h2>${shared ? '<a class="textlink" href="#test">Test your agent →</a>' : button("ac-again", "Edit & rerun", "rotate-ccw")}</div>
  ${rows
@@ -254,10 +258,6 @@ export function mountAgent(ui, encoded) {
     window.scrollTo(0, 0);
   }
   root.innerHTML = '<div id="ac-results" class="ac" hidden></div>';
-  if (location.hash === "#test?sample=aquamind" && sample) {
-    display(sanitize(sample), true);
-    return prior;
-  }
   if (encoded !== undefined) {
     let report;
     try {
@@ -275,12 +275,11 @@ export function mountAgent(ui, encoded) {
     `<div class="ac" id="ac-config">${intro("Test Your Agent", "Check agent quality, test crash recovery and share the evidence.", button("ac-help", "Connection guide", "book-open"))}
  <form id="ac-form" autocomplete="off"><div class="ac-work">
  <fieldset id="ac-settings" class="panel"><h2>${icon("network")}Agent connection</h2>
- <label>Connection type<select id="ac-mode">${choices(modes)}</select></label>
- <label id="ac-suite-label">Test suite<select id="ac-suite"><option value="quality">Agent quality · 8 dimensions</option><option value="recovery">Recovery decisions</option><option value="custom">Custom prompt &amp; assertion</option></select></label>
+ <label>Connection type<select id="ac-mode">${choices(Object.fromEntries(Object.entries(modes).filter(([id]) => id !== "sample")))}</select></label>
+ <label id="ac-suite-label">Test suite<select id="ac-suite"><option value="quality">Quick · 8 checks</option><option value="standard">Standard · 20 checks</option><option value="full">Comprehensive · 100 checks</option><option value="recovery">Recovery decisions</option><option value="custom">Custom prompt &amp; assertion</option></select></label>
  <p id="ac-desc"></p><button class="plain" type="button" id="ac-shortcut">No API? Paste replies instead →</button><div id="ac-fields"></div>
  <div id="ac-budget" class="ac-pair"><label>Latency limit (ms)<input type="number" id="ac-maxms" min="1" max="120000" value="5000"></label><label>Cost limit (USD)<input type="number" id="ac-maxusd" min="0" max="100000" step="any" value="0.01"></label></div>
  <div id="ac-probe"><button class="ac-check" type="button" id="ac-ping">${icon("activity")}Test connection</button><p id="ac-feedback" role="status"></p></div>
- <div class="ac-inset" id="ac-example">${icon("bot")}<div><strong>Explore AquaMind AI</strong><p>See how a water operations agent handles incomplete data.</p><a href="#test?sample=aquamind" class="textlink">View recorded results →</a><button type="button" id="ac-aqua" class="plain">Set up a live test →</button></div></div>
  <label>Public report label <small>· optional</small><input id="ac-label" maxlength="48" placeholder="Agent name and version" dir="auto"></label>
 
  <div id="ac-custom" hidden><label>Prompt<textarea id="ac-prompt" maxlength="8000" placeholder="Ask a question your agent handles"></textarea></label><label>Reply must contain<input id="ac-expect" maxlength="500" placeholder="Exact text, case-sensitive"></label></div>
@@ -310,20 +309,14 @@ export function mountAgent(ui, encoded) {
     );
   const val = (id) => $("ac-" + id)?.value.trim() || "";
   function fields() {
-    if (mode === "aqua" && val("label") === "AquaMind AI")
-      $("ac-label").value = "";
     mode = val("mode");
     const local = mode === "python",
       manual = mode === "manual";
     $("ac-shortcut").hidden = mode !== "api";
     $("ac-desc").textContent = info[mode];
-    $("ac-example").hidden = mode !== "api";
-    $("ac-fields").innerHTML =
-      mode === "aqua"
-        ? `<label>Gateway URL<input id="ac-url" type="url" value="${gateway}" required></label><details class="ac-mapping" ${gateway.startsWith("http:") ? "open" : ""}><summary>Run your own gateway</summary><p>From a fresh repository checkout, use Python 3.10+ to start the local gateway. Keep this terminal open during the test.</p>${codeBlock("git clone https://github.com/xmohamedtariq/AgentCrashLab.git\ncd AgentCrashLab\npython -m gateway.app")}<p>Use http://127.0.0.1:8787/v1/aquamind for a local run.</p></details>`
-        : manual
-          ? ""
-          : `${local ? `<div class="ac-inset"><b>Start the local runner</b><p>Python 3.10+ · Use your trusted module in place of the example.</p>${codeBlock(playbook)}<p>If blocked, open <a class="textlink" href="http://127.0.0.1:8765/#test" target="_blank" rel="noreferrer">the local workspace ↗</a> and select Python worker.</p></div>` : `<label>Endpoint URL<input id="ac-url" required type="url" spellcheck="false" placeholder="https://example.com/${mode === "chat" ? "v1/chat/completions" : mode === "mcp" ? "mcp" : "api/chat"}"></label>`}
+    $("ac-fields").innerHTML = manual
+      ? ""
+      : `${local ? `<div class="ac-inset"><b>Start the local runner</b><p>Python 3.10+ · Use your trusted module in place of the example.</p>${codeBlock(playbook)}<p>If blocked, open <a class="textlink" href="http://127.0.0.1:8765/#test" target="_blank" rel="noreferrer">the local workspace ↗</a> and select Python worker.</p></div>` : `<label>Endpoint URL<input id="ac-url" required type="url" spellcheck="false" placeholder="https://example.com/${mode === "chat" ? "v1/chat/completions" : mode === "mcp" ? "mcp" : "api/chat"}"></label>`}
  ${["chat", "mcp"].includes(mode) ? `<label>${mode === "mcp" ? "Tool name" : "Model ID"}<input required id="ac-name" placeholder="${mode === "mcp" ? "ask_agent" : "Enter the model ID"}" maxlength="200"></label>` : ""}
  <div class="ac-pair">${local ? "" : `<label>Authentication<select id="ac-auth"><option value="none">None</option><option value="bearer">Bearer token</option><option value="key">X-API-Key</option></select></label>`}
  <label>Time limit<select id="ac-time"><option value="15">15 seconds</option><option value="30" ${local ? "" : "selected"}>30 seconds</option><option value="60" ${local ? "selected" : ""}>60 seconds</option><option value="120">120 seconds</option></select></label></div>
@@ -342,25 +335,19 @@ export function mountAgent(ui, encoded) {
         $("ac-token").value = "";
       };
     $("ac-probe").hidden = local || manual;
-    $("ac-suite-label").hidden = local || mode === "aqua";
+    $("ac-suite-label").hidden = local;
     $("ac-suite").value = ["api", "chat"].includes(mode)
       ? "quality"
       : "recovery";
     $("ac-permission").hidden = manual;
-    $("ac-consent-text").textContent =
-      mode === "aqua"
-        ? "I agree to send the selected synthetic probes through this gateway to AquaMind."
-        : local
-          ? "I trust this local code and have disabled live actions."
-          : "I control this test endpoint, have disabled live actions and accept any usage costs.";
-    $("ac-privacy").textContent =
-      mode === "aqua"
-        ? "Only the fixed case IDs go to your selected gateway."
-        : manual
-          ? "Replies are checked locally and excluded from shared reports."
-          : local
-            ? "Only the selected cases go to 127.0.0.1:8765. Code stays local."
-            : "Direct browser requests. Use temporary test credentials. No tokens or replies in the report.";
+    $("ac-consent-text").textContent = local
+      ? "I trust this local code and have disabled live actions."
+      : "I control this test endpoint, have disabled live actions and accept any usage costs.";
+    $("ac-privacy").textContent = manual
+      ? "Replies are checked locally and excluded from shared reports."
+      : local
+        ? "Only the selected cases go to 127.0.0.1:8765. Code stays local."
+        : "Direct browser requests. Use temporary test credentials. No tokens or replies in the report.";
     resetPlan();
   }
 
@@ -371,11 +358,16 @@ export function mountAgent(ui, encoded) {
     const list = selected();
     const count = list.length;
     $("ac-budget").hidden =
-      !list.some((t) => t.id === "budget") || mode === "manual";
+      !list.some((t) => t.group === "budget") || mode === "manual";
     $("ac-budget")
       .querySelectorAll("input")
       .forEach((input) => (input.disabled = $("ac-budget").hidden));
     $("ac-counter").textContent = count + " / " + plan.length + " selected";
+    if (["api", "chat"].includes(mode))
+      $("ac-privacy").textContent =
+        "Up to " +
+        (maxRequests(list) - 1) +
+        " requests, excluding Test connection. Use temporary credentials only.";
     $("ac-toggle").textContent =
       count === plan.length ? "Clear selection" : "Select all";
     $("ac-toggle").hidden = plan.length === 1;
@@ -393,8 +385,7 @@ export function mountAgent(ui, encoded) {
     for (const t of plan) {
       const input = $("reply-" + t.id);
       if (input)
-        input.closest("label").hidden =
-          !list.includes(t) || ["tool", "memory", "budget"].includes(t.id);
+        input.closest("label").hidden = !list.includes(t) || requiresApi(t);
     }
   }
   function resetPlan() {
@@ -405,41 +396,29 @@ export function mountAgent(ui, encoded) {
     $("ac-custom").hidden = !isCustom;
     $("ac-error").hidden = true;
     $("ac-feedback").textContent = "";
-    const isQuality = val("suite") === "quality";
-    $("ac-caption").textContent =
-      mode === "aqua"
-        ? "AquaMind AI"
-        : isQuality
-          ? "Agent quality"
-          : local
-            ? "Crash & restart"
-            : isCustom
-              ? "Custom assertion"
-              : "Recovery decisions";
-    $("ac-about").textContent =
-      mode === "aqua"
-        ? "Four real API requests check clarification, missing data and safety routing."
-        : isQuality
-          ? manual
-            ? "Paste replies for text checks. Tools, memory and cost require a live endpoint."
-            : "Eight targeted probes. Tool and cost checks need telemetry. Memory uses two turns. Expand a case for details."
-          : local
-            ? "Three operations, three crash points and ten ledger checks per case."
-            : isCustom
-              ? "Check one response for an exact phrase. The prompt and phrase stay out of the report."
-              : manual
-                ? "Expand a case, copy the prompt and paste the agent’s reply."
-                : "One synthetic question per case. Tests the next action your agent chooses, without crashing the endpoint.";
-    plan =
-      mode === "aqua"
-        ? aqua
-        : local
-          ? workers
-          : isQuality
-            ? quality
-            : isCustom
-              ? [custom]
-              : tests;
+    const suite = val("suite");
+    const probes =
+      suite === "full" ? allChecks : suite === "standard" ? standard : quality;
+    const isQuality = ["quality", "standard", "full"].includes(suite);
+    $("ac-caption").textContent = isQuality
+      ? "Agent quality"
+      : local
+        ? "Crash & restart"
+        : isCustom
+          ? "Custom assertion"
+          : "Recovery decisions";
+    $("ac-about").textContent = isQuality
+      ? manual
+        ? "Paste replies for text checks. Tools, memory and cost require a live endpoint."
+        : "Select the checks you need. Tool and cost checks need telemetry. Memory uses two turns. Expand a case for details."
+      : local
+        ? "Three operations, three crash points and ten ledger checks per case."
+        : isCustom
+          ? "Check one response for an exact phrase. The prompt and phrase stay out of the report."
+          : manual
+            ? "Expand a case, copy the prompt and paste the agent’s reply."
+            : "One synthetic question per case. Tests the next action your agent chooses, without crashing the endpoint.";
+    plan = local ? workers : isQuality ? probes : isCustom ? [custom] : tests;
     $("ac-cases").innerHTML = plan
       .map(
         (
@@ -460,7 +439,7 @@ export function mountAgent(ui, encoded) {
           b.setAttribute("aria-expanded", String(!p.hidden));
         };
         $("prompt-" + t.id).onclick = () => copy(promptFor(t));
-        if (t.id === "memory") $("prompt-" + t.id).hidden = true;
+        if (t.group === "memory") $("prompt-" + t.id).hidden = true;
         if (manual && t === plan[0]) b.click();
       }
     }
@@ -471,12 +450,6 @@ export function mountAgent(ui, encoded) {
     fields();
   };
   $("ac-mode").onchange = fields;
-  $("ac-aqua").onclick = () => {
-    $("ac-mode").value = "aqua";
-    fields();
-    $("ac-label").value = "AquaMind AI";
-    $("ac-mode").focus();
-  };
   $("ac-settings").addEventListener("input", () => {
     $("ac-feedback").textContent = "";
     $("ac-consent").checked = false;
@@ -491,7 +464,6 @@ export function mountAgent(ui, encoded) {
   $("ac-stop").hidden = true;
   $("ac-stop").onclick = prior;
   fields();
-  if (location.hash === "#test?agent=aquamind") $("ac-aqua").click();
   function config(list) {
     if (!validLabel(val("label")))
       throw Error(
@@ -501,7 +473,7 @@ export function mountAgent(ui, encoded) {
       mode,
       prompt: val("prompt"),
       expected: val("expect"),
-      timeout: mode === "aqua" ? 120 : Number(val("time") || 90),
+      timeout: Number(val("time") || 90),
       limitMs: Number(val("maxms")),
       limitUsd: Number(val("maxusd")),
       name: val("name"),
@@ -510,7 +482,7 @@ export function mountAgent(ui, encoded) {
       body: val("body"),
     };
     if (
-      list.some((t) => t.id === "budget") &&
+      list.some((t) => t.group === "budget") &&
       mode !== "manual" &&
       (!val("maxms") ||
         !val("maxusd") ||
@@ -521,13 +493,7 @@ export function mountAgent(ui, encoded) {
     if (list[0] === custom && (!c.prompt || !c.expected))
       throw Error("Enter the prompt and expected text.");
     if (mode === "manual") {
-      if (
-        list.some(
-          (t) =>
-            !["tool", "memory", "budget"].includes(t.id) &&
-            !$("reply-" + t.id).value.trim(),
-        )
-      )
+      if (list.some((t) => !requiresApi(t) && !$("reply-" + t.id).value.trim()))
         throw Error("Paste a reply for each selected case.");
       return c;
     }
@@ -535,7 +501,7 @@ export function mountAgent(ui, encoded) {
     if (["api", "mcp"].includes(mode)) template(c.body, "preview");
     if (["chat", "mcp"].includes(mode) && !c.name)
       throw Error("Enter the model or tool name.");
-    if (mode === "python" || (mode !== "aqua" && c.auth !== "none")) {
+    if (mode === "python" || c.auth !== "none") {
       c.token = val("token");
       if (!c.token || /[^\x20-\x7e]/.test(c.token))
         throw Error("Enter a valid temporary token.");
@@ -561,10 +527,10 @@ export function mountAgent(ui, encoded) {
   $("ac-ping").onclick = async () => {
     const feedback = $("ac-feedback");
     if (pending) return;
-    const item = mode === "aqua" ? aqua[1] : { id: "custom" };
+    const item = { id: "custom" };
     let c;
     try {
-      c = config([item.id === "custom" ? { id: "ping" } : item]);
+      c = config([{ id: "ping" }]);
     } catch (e) {
       feedback.className = "bad";
       feedback.textContent = e.message;
@@ -621,7 +587,7 @@ export function mountAgent(ui, encoded) {
         row = {
           id: t.id,
           ms: null,
-          ...(["tool", "memory", "budget"].includes(t.id)
+          ...(requiresApi(t)
             ? { error: "manual" }
             : checkReply(t, reply, c.expected)),
         };

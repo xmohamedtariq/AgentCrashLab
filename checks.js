@@ -1,9 +1,15 @@
-import { quality, aqua, findings, grade, reasons, isAqua } from "./quality.js";
+import {
+  allChecks,
+  groups,
+  findings,
+  grade,
+  reasons,
+} from "./quality.js?v=scan100";
 import { gates, scenarios, cuts } from "./engine.js";
 
 export const modes = {
+  sample: "Illustrative sample",
   api: "JSON API",
-  aqua: "AquaMind · via gateway",
   chat: "Chat Completions",
   mcp: "MCP tool",
   python: "Python worker",
@@ -146,9 +152,7 @@ export function checkReply(test, text, expected) {
   return { action: "invalid" };
 }
 export function definition(id) {
-  return [...tests, ...workers, custom, ...quality, ...aqua].find(
-    (x) => x.id === id,
-  );
+  return [...tests, ...workers, custom, ...allChecks].find((x) => x.id === id);
 }
 export function passed(r) {
   if (r.error) return false;
@@ -200,7 +204,7 @@ export function sanitize(report) {
     report.v === 1 &&
       Array.isArray(report.rows) &&
       report.rows.length > 0 &&
-      report.rows.length <= workers.length,
+      report.rows.length <= allChecks.length,
   );
   const mode = oneOf(report.mode, Object.keys(modes)),
     ids = new Set();
@@ -214,7 +218,6 @@ export function sanitize(report) {
       id: r.id,
       ms: r.ms === null && mode === "manual" ? null : count(r.ms, 86400000),
     };
-    requireValid(isAqua(test) === (mode === "aqua"));
     for (const [key, maximum] of Object.entries({
       usd: 100000,
       tokens: 1e9,
@@ -243,6 +246,8 @@ export function sanitize(report) {
       ),
     };
   });
+  if (mode === "sample")
+    requireValid(rows.every((r) => definition(r.id).quality));
   requireValid(new Set(rows.map((r) => !!definition(r.id).quality)).size === 1);
   requireValid(!ids.has("custom") || rows.length === 1);
   const label = report.label ?? "";
@@ -251,6 +256,27 @@ export function sanitize(report) {
 }
 export function pack(report) {
   const r = sanitize(report);
+  if (r.rows.length > 9) {
+    const rows = r.rows.map((x) => {
+      const row = [
+        x.id,
+        x.ms,
+        x.error ? "!" + x.error : x.action,
+        x.tokens,
+        x.usd,
+        x.limitMs,
+        x.limitUsd,
+      ];
+      while (row.at(-1) == null) row.pop();
+      return row;
+    });
+    return btoa(
+      JSON.stringify([2, r.mode, r.time, rows, encodeURIComponent(r.label)]),
+    )
+      .replaceAll("+", "-")
+      .replaceAll("/", "_")
+      .replace(/=+$/, "");
+  }
   const rows = r.rows.map((x) => [
     x.id,
     x.ms,
@@ -275,10 +301,33 @@ export function pack(report) {
     .replace(/=+$/, "");
 }
 export function unpack(data) {
-  requireValid(data && data.length <= 6000);
+  requireValid(data && data.length <= 24576);
   const [v, mode, time, list, label = ""] = JSON.parse(
     atob(data.replaceAll("-", "+").replaceAll("_", "/")),
   );
+  if (v === 2) {
+    requireValid(Array.isArray(list) && list.length <= allChecks.length);
+    return sanitize({
+      v: 1,
+      mode,
+      time,
+      label: decodeURIComponent(label),
+      rows: list.map(([id, ms, value, tokens, usd, limitMs, limitUsd]) => {
+        requireValid(typeof value === "string" && definition(id)?.quality);
+        return {
+          id,
+          ms,
+          ...(value.startsWith("!")
+            ? { error: value.slice(1) }
+            : { action: value }),
+          tokens,
+          usd,
+          limitMs,
+          limitUsd,
+        };
+      }),
+    });
+  }
   return sanitize({
     v,
     mode,
@@ -332,4 +381,21 @@ export function stats(rows) {
     total: rows.length,
     p95ms: times[Math.ceil(times.length * 0.95) - 1] ?? null,
   };
+}
+
+export function breakdown(rows) {
+  return groups.flatMap((group) => {
+    const items = rows.filter((r) => definition(r.id).group === group.id);
+    return items.length
+      ? [
+          {
+            id: group.id,
+            title: group.title,
+            icon: group.icon,
+            rows: items,
+            ...stats(items),
+          },
+        ]
+      : [];
+  });
 }
