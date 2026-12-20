@@ -1,6 +1,6 @@
 # AgentCrashLab
 
-**[Open live playground](https://xmohamedtariq.github.io/AgentCrashLab/)** · [Recovery dashboard](https://xmohamedtariq.github.io/AgentCrashLab/#dashboard) · [Interactive docs](https://xmohamedtariq.github.io/AgentCrashLab/#docs)
+**[Test Your Agent](https://xmohamedtariq.github.io/AgentCrashLab/#test)** · **[Open live playground](https://xmohamedtariq.github.io/AgentCrashLab/)** · [Recovery dashboard](https://xmohamedtariq.github.io/AgentCrashLab/#dashboard) · [Interactive docs](https://xmohamedtariq.github.io/AgentCrashLab/#docs)
 
 ![A $42 payment commits before the crash. A new key charges twice. Reusing the key returns the first receipt.](assets/overview.svg)
 
@@ -11,6 +11,12 @@
 Python 3.10+ · MIT · No API key · Zero runtime dependencies for the core
 
 [![Recovery checks](https://github.com/xmohamedtariq/AgentCrashLab/actions/workflows/ci.yml/badge.svg)](https://github.com/xmohamedtariq/AgentCrashLab/actions/workflows/ci.yml) · [Download the latest release](https://github.com/xmohamedtariq/AgentCrashLab/releases/latest)
+
+## Test your agent in the browser
+
+[Connect a test agent](https://xmohamedtariq.github.io/AgentCrashLab/#test) via JSON API, Chat Completions or a read-only MCP tool. No endpoint? Copy prompts into your agent and paste its replies. Compare six recovery decisions or write a custom text assertion. For real worker restarts, select **Python worker** and run your trusted recovery function locally against the synthetic provider.
+
+Review expected and observed results, unscored requests and latency. Share an editable, redacted link or export JSON and print to PDF. Use test-only access with real actions disabled. [Connection guide and limits](docs/test-agent.md).
 
 ## Quick start
 

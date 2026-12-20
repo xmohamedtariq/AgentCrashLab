@@ -6,7 +6,7 @@
     <title>AgentCrashLab — Live Playground</title>
     <meta
       name="description"
-      content="Crash a simulated AI agent between a tool call and its checkpoint. Compare retry policies, inspect receipts and spot duplicate actions directly in your browser."
+      content="Test your agent via JSON, MCP or a local Python worker. Inspect crash recovery decisions and share redacted reports directly from your browser."
     />
     <meta
       property="og:title"
@@ -44,7 +44,8 @@
       crossorigin
     />
     <link rel="stylesheet" href="./app.css" />
-    <script type="module" src="./app.js"></script>
+    <link rel="stylesheet" href="./agent.css?v=1" />
+    <script type="module" src="./app.js?v=2"></script>
   </head>
   <body>
     <a href="#main" class="skip">Skip to workspace</a>
@@ -57,6 +58,10 @@
           <a href="#playground" data-page="playground"
             ><svg class="icon"><use href="./icons.svg#flask-conical" /></svg
             >Playground</a
+          >
+          <a href="#test" data-page="test"
+            ><svg class="icon"><use href="./icons.svg#bot" /></svg>Test Your
+            Agent</a
           >
           <a href="#dashboard" data-page="dashboard"
             ><svg class="icon"><use href="./icons.svg#chart-column" /></svg

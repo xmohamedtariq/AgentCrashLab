@@ -21,6 +21,7 @@ def main():
         ],
         cwd=ROOT,
     )
+    subprocess.run(["node", "--test", "tests/test_agent_web.mjs"], cwd=ROOT, check=True)
     rows = json.loads(result)
     assert len({(r["scenario"], r["cut"], r["policy"]) for r in rows}) == len(rows) == 60
     for row in rows:
