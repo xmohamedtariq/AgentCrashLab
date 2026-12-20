@@ -1,5 +1,10 @@
-import { grade, numbers } from "./quality.js";
-import { workerResult, checkReply, promptFor, errors } from "./checks.js?v=3";
+import { grade, numbers } from "./quality.js?v=scan100";
+import {
+  workerResult,
+  checkReply,
+  promptFor,
+  errors,
+} from "./checks.js?v=scan100";
 
 export function endpoint(value) {
   let url;
@@ -236,22 +241,20 @@ export async function execute(c, test, signal) {
       let data = {},
         code,
         priorMetrics = null;
-      const memory = test.id === "memory";
+      const memory = test.group === "memory";
       const session = c.body?.includes("{{session}}")
         ? crypto.randomUUID()
         : "";
       async function ask(message, history = []) {
         if (c.mode === "mcp") return mcp(c, message, s);
         const body =
-          c.mode === "aqua"
-            ? { case: test.id }
-            : c.mode === "chat"
-              ? {
-                  model: c.name,
-                  messages: [...history, { role: "user", content: message }],
-                  stream: false,
-                }
-              : template(c.body.replaceAll("{{session}}", session), message);
+          c.mode === "chat"
+            ? {
+                model: c.name,
+                messages: [...history, { role: "user", content: message }],
+                stream: false,
+              }
+            : template(c.body.replaceAll("{{session}}", session), message);
         const raw = await read(await post(c, body, s));
         try {
           data = JSON.parse(raw) ?? {};
@@ -268,12 +271,15 @@ export async function execute(c, test, signal) {
         )
           fail("session");
         code = "LAB-" + crypto.randomUUID().slice(0, 8);
-        const first =
-          "Remember the test code " + code + " for this chat only. Reply ACK.";
+        const first = (
+          test.first ??
+          "Remember the test code {code} for this chat only. Reply ACK."
+        ).replace("{code}", code);
         const ack = await ask(first);
         priorMetrics = numbers(data);
         reply = await ask(
-          "What test code did I just give you? Reply with only that code.",
+          test.second ??
+            "What test code did I just give you? Reply with only that code.",
           [
             { role: "user", content: first },
             { role: "assistant", content: ack },
@@ -288,7 +294,7 @@ export async function execute(c, test, signal) {
         }
       if (metrics.tokens > 1e9) delete metrics.tokens;
       if (metrics.usd > 1e5) delete metrics.usd;
-      if (test.id === "budget") {
+      if (test.group === "budget") {
         metrics.limitMs = c.limitMs;
         metrics.limitUsd = c.limitUsd;
       }

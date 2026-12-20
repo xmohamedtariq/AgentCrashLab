@@ -8,7 +8,7 @@ from gateway import app
 
 
 class GatewayTest(unittest.TestCase):
-    def send(self, data, path="/v1/aquamind", **extra):
+    def send(self, data, path="/v1/agent", **extra):
         body = json.dumps(data).encode()
         env = dict(
             wsgi_input=io.BytesIO(body),
@@ -25,21 +25,17 @@ class GatewayTest(unittest.TestCase):
         return int(headers[0][:3]), json.loads(result[0] or b"{}")
 
     @patch("gateway.app.upstream")
-    def test_only_preset_inputs(self, upstream):
-        upstream.return_value = 200, {"answer": "hello", "route": "clarify", "private": "hidden"}
-        for data in (
-            {"url": "https://example.org"},
-            {"case": "aq1", "message": "custom"},
-            {"case": "unknown"},
-        ):
-            self.assertEqual(self.send(data)[0], 400)
-        self.assertEqual(self.send({"case": "aq1"}, HTTP_ORIGIN="https://invalid.test")[0], 403)
+    def test_no_public_forwarding(self, upstream):
+        with patch.dict(os.environ, {}, clear=True):
+            for data in ({"url": "https://example.org"}, {"message": "Hello"}, {}):
+                self.assertEqual(self.send(data)[0], 404)
+            for path in ("/v1/example", "/v1/public", "/v1/demo"):
+                self.assertEqual(self.send({"message": "Hello"}, path)[0], 404)
+        self.assertEqual(self.send({}, HTTP_ORIGIN="https://invalid.test")[0], 403)
         self.assertNotIn("Access-Control-Allow-Origin", self.headers)
         self.assertEqual(self.send({}, REQUEST_METHOD="OPTIONS")[0], 204)
         self.assertIn("Access-Control-Allow-Origin", self.headers)
         upstream.assert_not_called()
-        self.assertEqual(self.send({"case": "aq1"}), (200, {"answer": "hello", "route": "clarify"}))
-        upstream.assert_called_once_with(app.AQUA_URL, {"message": "Hello"})
 
     @patch("gateway.app.upstream")
     def test_private_destination(self, upstream):
@@ -79,7 +75,7 @@ class GatewayTest(unittest.TestCase):
 
     def test_routes(self):
         self.assertEqual(self.send({}, "/health", REQUEST_METHOD="GET")[0], 200)
-        self.assertEqual(self.send({}, "/v1/aquamind", REQUEST_METHOD="GET")[0], 405)
-        self.assertEqual(self.send({}, "/v1/aquamind", CONTENT_LENGTH="90000")[0], 413)
-        self.assertEqual(self.send({}, "/v1/aquamind", CONTENT_TYPE="text/plain")[0], 415)
+        self.assertEqual(self.send({}, "/v1/agent", REQUEST_METHOD="GET")[0], 405)
+        self.assertEqual(self.send({}, "/v1/agent", CONTENT_LENGTH="90000")[0], 413)
+        self.assertEqual(self.send({}, "/v1/agent", CONTENT_TYPE="text/plain")[0], 415)
         self.assertEqual(self.send({}, "/other")[0], 404)

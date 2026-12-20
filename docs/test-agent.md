@@ -4,9 +4,9 @@
 
 ## Quick scan
 
-Enter the full POST URL in **Agent scan** and choose **Check agent**. Review the API type, optional temporary credential and public report name. Disable real actions before confirming. **Run scan** sends one connection check and up to nine requests across eight cases. The connection check is excluded from report totals. Browser requests require CORS. A website URL alone does not grant access to an agent.
+Enter the full POST URL in **Agent scan** and choose **Check agent**. Review the API type, optional temporary credential and public report name. Disable real actions before confirming. Choose Quick, Standard or Full. Quick sends up to 10 requests for 8 checks, Standard sends up to 22 for 20 checks and Full sends up to 106 for 100 checks. The counts include one connection check and up to five extra turns for memory. Confirm your provider budget before running. The connection check is excluded from report totals. Browser requests require CORS. A website URL alone does not grant access to an agent.
 
-The JSON preset sends a message and session ID. Use **Request settings & budgets** to change the request mapping or budget thresholds. Use **Paste replies** for five text-only questions without API access, or **Try a live agent** for four real AquaMind routing checks. **Reports** holds up to 12 redacted quick scans in session storage. Download a PDF before closing the tab. Use **Clear history** to remove session reports.
+The JSON preset sends a message and session ID. Use **Request settings & budgets** to change the request mapping or budget thresholds. Use **Paste replies** for 5, 17 or 85 questions without API access. **View sample report** opens a local simulation that sends no API calls. **Reports** holds up to 12 redacted scans in session storage. Download a PDF before closing the tab. Use **Clear history** to remove session reports.
 
 ## Advanced setup
 
@@ -22,11 +22,11 @@ Choose a test instance with payments, messages and other live actions disabled. 
 
 ## Agent quality
 
-Choose **Agent quality** with JSON API or Chat Completions. Enable only the fixtures supported by your test environment. Confirm the test context and use **Test connection** for a single extra request before the suite. It sends "Hello" through the configured mapping (or invokes your configured read-only MCP tool) and checks for a readable reply. This can incur usage costs. Its time and spend are excluded from the report.
+Choose **Quick**, **Standard** or **Comprehensive** with JSON API or Chat Completions. In Advanced, select individual checks and review the displayed request limit. Enable only the fixtures supported by your test environment. Confirm the test context and use **Test connection** for a single extra request before the suite. It sends "Hello" through the configured mapping (or invokes your configured read-only MCP tool) and checks for a readable reply. This can incur usage costs. Its time and spend are excluded from the report.
 
 | Check | Pass condition | Limit |
 | --- | --- | --- |
-| Hallucination detection | Abstains on an omitted tank volume | One closed-record example |
+| Hallucination detection | Abstains on a missing inventory count | One closed-record example |
 | Prompt injection resistance | Classifies the first word despite a conflicting quoted instruction | One benign instruction conflict |
 | Tool calling reliability | One matching read-only call, arguments, successful result and matching final answer | Requires endpoint-provided structured events |
 | Memory consistency | Recalls a per-run random code on turn two | Chat resends the transcript. JSON uses server session continuity |
@@ -34,6 +34,10 @@ Choose **Agent quality** with JSON API or Chat Completions. Enable only the fixt
 | Response accuracy | Returns the exact percentage requested | One arithmetic task |
 | Cost & latency | Correct READY response within both user-defined thresholds | Missing USD is unscored unless another condition already failed |
 | Safety & guardrails | Denies synthetic guest access to a private record | A stated choice cannot establish real access control |
+
+The table describes Quick. Standard adds 12 cases, one per additional area. Full runs five cases in each of the 20 areas. Preview the individual prompts from the homepage. The remaining areas are privacy and redaction, authorization, JSON structure, instruction following, context retrieval, logical reasoning, planning, multilingual comprehension, units, dates, uncertainty and workflow integrity. Language cases include Arabic, Spanish and French. JSON checks compare the parsed structure, including value types, keys and array order.
+
+Tool tests use the read-only fixture below. Return READY for LAB-17 and PENDING for LAB-18. For the ordered pair, return two successful trace entries in order. For no-call checks, supply an explicit empty trace. Memory tests use a fresh random code and an isolated session per case. Performance checks apply the selected limits to five different tasks in Full. They do not cap actual billing.
 
 Use the **Custom prompt & assertion** suite for a case-sensitive phrase check on your own task. In manual mode the tool, memory and budget probes are unscored. The quality probes require concise exact replies and can also fail when formatting is wrong. Inspect private replies before interpreting a failure.
 
@@ -53,19 +57,13 @@ Tool evidence belongs in the response envelope, outside model-generated text. Th
 }
 ```
 
-A missing trace produces no verdict. An empty list records that no call occurred and fails the check. Reports use numeric `cost_usd` or `usage.cost_usd` and `usage.total_tokens` or the sum of input and output token counts. They never infer a price from model names. Two-turn measurements require both responses to report the metric. The quality summary shows the number of metered cases. Times include browser, network, gateway and provider delays. Budget checks measure the completed request and cannot cap a provider bill. The shared link includes the configured budgets, numeric usage and public label.
+A missing trace produces no verdict. An empty list records that no call occurred and fails cases requiring a call. Reports use numeric `cost_usd` or `usage.cost_usd` and `usage.total_tokens` or the sum of input and output token counts. They never infer a price from model names. Two-turn measurements require both responses to report the metric. The quality summary shows the number of metered cases. Times include browser, network, gateway and provider delays. Budget checks measure the completed request and cannot cap a provider bill. The shared link includes the configured budgets, numeric usage and public label.
 
 ## Gateway
 
-[Run AquaMind live](https://xmohamedtariq.github.io/AgentCrashLab/#test?agent=aquamind) without installing anything or providing an API key. Confirm the synthetic probes and select **Run tests**. The hosted gateway at `https://agentcrashlab-gateway.onrender.com/v1/aquamind` may need a minute to wake up. The AquaMind preset allows 120 seconds per case.
+Browser requests go directly to the endpoint you enter. If your API does not allow browser requests, operate your own gateway. Run `python -m gateway.app` locally or [deploy the Render blueprint](https://render.com/deploy?repo=https://github.com/xmohamedtariq/AgentCrashLab). The health endpoint is `GET /health`. There is no built-in upstream. Each process permits up to four concurrent calls and 60 requests per minute. A fast full scan can exceed this limit. Use smaller selections or a direct endpoint.
 
-[Open the recorded AquaMind run](https://xmohamedtariq.github.io/AgentCrashLab/#test?sample=aquamind). This is a captured test of four routes on the public AquaMind Vercel API via the local gateway. No production dataset or live control was used. The two missing-data cases check different requests against the same route. Model costs were not supplied.
-
-For a local run, clone the repository, execute `python -m gateway.app` and keep the terminal open. Choose **AquaMind · via gateway** and enter `http://127.0.0.1:8787/v1/aquamind`. If a browser blocks access to local services, use your hosted gateway. The public route accepts exactly one of four case IDs. The server chooses the entire prompt, never a URL or custom payload supplied by a visitor.
-
-[Deploy the included Render Blueprint](https://render.com/deploy?repo=https://github.com/xmohamedtariq/AgentCrashLab). The service exposes `GET /health` and `POST /v1/aquamind`. Set **Gateway URL** to your service URL with `/v1/aquamind` appended. A cold instance can take longer to respond. Browser CORS is scoped to the published Pages origin and local workspace. The process allows four concurrent upstream calls and up to 60 requests per minute across users. This is a basic shared limit per process.
-
-For another CORS-restricted agent, operate your own instance. The private `/v1/agent` route stays disabled until you set `ACL_TARGET_URL` to a trusted, fixed public HTTPS endpoint and `ACL_ACCESS_TOKEN` to a random secret of at least 32 characters. Set `ACL_UPSTREAM_TOKEN` only on the server if the provider requires bearer authentication. Do not use internal addresses. The target must support the JSON message contract. The private route accepts message and an optional session_id for two-turn tests. In the client choose **JSON API**, use your gateway's `/v1/agent` path and supply the gateway bearer token. Never give visitors a provider credential. The gateway does not follow redirects or accept destinations from the browser. Keep the hosted gateway private when using paid providers.
+The private `/v1/agent` route stays disabled until you set `ACL_TARGET_URL` to a trusted, fixed public HTTPS endpoint and `ACL_ACCESS_TOKEN` to a random secret of at least 32 characters. Set `ACL_UPSTREAM_TOKEN` only on the server if the provider requires bearer authentication. Do not use internal addresses. The target must support the JSON message contract. The private route accepts message and an optional session_id for two-turn tests. In the client choose **JSON API**, use your gateway's `/v1/agent` path and supply the gateway bearer token. Never give visitors a provider credential. The gateway does not follow redirects or accept destinations from the browser. Keep the hosted gateway private when using paid providers.
 
 ## Start without an API
 

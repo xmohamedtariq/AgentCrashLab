@@ -1096,3 +1096,142 @@
     font-size: 30px;
   }
 }
+.st-plans {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+  margin: 20px 0 14px;
+}
+.st-plans button,
+.st-breakdown button[data-group] {
+  background: #0a1120;
+  border-color: #2d3b57;
+  text-align: left;
+  height: auto;
+  display: grid;
+  gap: 6px;
+  padding: 14px 8px;
+  white-space: normal;
+}
+.st-plans button {
+  text-align: center;
+}
+.st-plans small {
+  font-size: 12px;
+}
+.st-plans button[aria-pressed="true"],
+.st-breakdown button[aria-pressed="true"] {
+  background: #182c58;
+  border-color: #638cff;
+  box-shadow: inset 0 0 0 1px #638cff;
+  color: #c4dcff;
+}
+.st-preview {
+  border-top: 1px solid #2a3853;
+  padding: 13px 0;
+}
+.st-preview summary {
+  cursor: pointer;
+  color: #9bbcff;
+}
+#st-groups {
+  max-height: 310px;
+  overflow-y: auto;
+  margin-top: 10px;
+}
+#st-groups details {
+  padding: 10px 4px;
+  border-top: 1px solid #27344f;
+  margin: 0;
+}
+#st-groups p {
+  white-space: pre-line;
+}
+#dialog .st-preview {
+  margin-top: 10px;
+}
+.st .st-breakdown {
+  margin-top: 20px;
+}
+.st-breakdown > div:last-child {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 9px;
+}
+.st-breakdown button[data-group] {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  padding: 13px;
+  font-size: 13px;
+}
+.st-breakdown .st-strip {
+  grid-column: 1/-1;
+  margin: 4px 0 0;
+}
+.st-breakdown b {
+  color: #9eb5de;
+  font:
+    500 12px Mono,
+    monospace;
+}
+.st-check p {
+  white-space: pre-line;
+}
+.st-preview p {
+  font-size: 14px;
+}
+.st-catalog button {
+  padding-block: 16px;
+}
+.st-report .st-summary .st-strip {
+  gap: 1px;
+}
+#st-results {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1020px) {
+  .st-breakdown > div:last-child {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 580px) {
+  .st-breakdown > div:last-child {
+    grid-template-columns: 1fr;
+  }
+  .st-plans {
+    gap: 6px;
+  }
+  .st-plans button {
+    padding: 13px 4px;
+    font-size: 12px;
+  }
+  .st-plans small {
+    font-size: 11px;
+  }
+  .st-cover .st-over {
+    font-size: 9px;
+    letter-spacing: 0;
+  }
+  .st-report .st-summary .st-strip {
+    gap: 0;
+  }
+  .st-report .st-summary .st-strip i {
+    border-radius: 0;
+    min-width: 0;
+  }
+}
+
+.st-prompt {
+  white-space: pre-line;
+}
+#st-early {
+  margin-top: 12px;
+  max-width: 100%;
+  font-size: 12px;
+}
+.st-summary .st-strip {
+  max-width: 100%;
+}
+.st-summary > div {
+  min-width: 0;
+}

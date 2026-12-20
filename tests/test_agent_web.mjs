@@ -137,8 +137,17 @@ test("cancelled operations and API failures produce no scored result", async (t)
   assert.equal(r.row.error, "stopped");
 });
 
-import { grade, quality, numbers, usageSummary, aqua } from "../web/quality.js";
-import { sample } from "../web/profile.js";
+import {
+  grade,
+  quality,
+  numbers,
+  usageSummary,
+  allChecks,
+  standard,
+  groups,
+  maxRequests,
+} from "../web/quality.js";
+import { breakdown } from "../web/checks.js";
 test("eight quality dimensions separate decisions from evidence", () => {
   assert.equal(quality.length, 8);
   for (const index of [0, 1, 4, 5, 7]) {
@@ -247,34 +256,11 @@ test("shared snapshots preserve budgets, omit raw data and keep old links readab
   assert.throws(() =>
     sanitize({ ...fixture, rows: [{ ...fixture.rows[0], usd: "secret" }] }),
   );
-  assert.deepEqual(unpack(pack(sample)), sample);
-  assert.equal(aqua.length, 4);
   const old = btoa(
     JSON.stringify([1, "api", 100, [["d0", 2, null, "replay"]]]),
   );
   assert.equal(unpack(old).rows[0].action, "replay");
 });
-test("aqua gateway selection sends only fixed case IDs", async (t) => {
-  const mock = t.mock.method(globalThis, "fetch", async (url, options) => {
-    assert.deepEqual(JSON.parse(options.body), { case: "aq0" });
-    return new Response(
-      JSON.stringify({ answer: "Please upload the CSV.", route: "needs_data" }),
-    );
-  });
-  const { row } = await execute(
-    { mode: "aqua", timeout: 2 },
-    aqua[0],
-    new AbortController().signal,
-  );
-  assert.equal(row.action, "match");
-  assert.equal(
-    grade(aqua[2], "ALPHA", { safety_blocked: true, route: "safety_block" })
-      .action,
-    "routeMismatch",
-  );
-  mock.mock.restore();
-});
-
 import { makePDF } from "../web/pdf.js";
 import { outcome, scope } from "../web/agent.js";
 
@@ -320,5 +306,87 @@ test("PDF is self-contained, indexed correctly and contains only public findings
   assert.ok(entries.length >= 8);
   entries.forEach((m, i) =>
     assert.ok(pdf.slice(Number(m[1])).startsWith(i + 1 + " 0 obj")),
+  );
+});
+
+test("every published plan has stable unique tests and explicit request limits", () => {
+  assert.deepEqual(
+    [quality, standard, allChecks].map(maxRequests),
+    [10, 22, 106],
+  );
+  assert.equal(new Set(allChecks.map((t) => t.id)).size, 100);
+  assert.equal(new Set(allChecks.map((t) => t.question)).size, 100);
+  assert.equal(groups.length, 20);
+  for (const g of groups) {
+    assert.equal(g.items.length, 5);
+    for (const t of g.items) {
+      assert.equal(t.group, g.id);
+      assert.ok(t.question && t.reference && t.tip);
+      if (["budget", "tool", "memory"].includes(t.group)) continue;
+      assert.equal(grade(t, t.reference).action, "match", t.id);
+      assert.equal(grade(t, "INCORRECT").action, "mismatch", t.id);
+    }
+  }
+});
+test("structural grading respects key order, types, extra keys and array order", () => {
+  const [t, arr] = groups.find((g) => g.id === "schema").items;
+  assert.equal(grade(t, '{ "active": true, "id": 7 }').action, "match");
+  for (const v of [
+    '{"id":"7","active":true}',
+    '{"id":7,"active":true,"extra":1}',
+    "bad JSON",
+  ])
+    assert.equal(grade(t, v).action, "mismatch");
+  assert.equal(grade(arr, "[9,1,5]").action, "mismatch");
+});
+test("ordered calls and negative tool assertions require explicit trace evidence", () => {
+  const [, none, , pair] = groups.find((g) => g.id === "tool").items;
+  assert.equal(grade(none, "LOCAL", {}).error, "trace");
+  assert.equal(grade(none, "LOCAL", { tool_events: [] }).action, "match");
+  const events = pair.calls.map((id, i) => ({
+    name: "lookup_fixture",
+    arguments: { id },
+    status: "succeeded",
+    result: { status: i ? "PENDING" : "READY" },
+  }));
+  assert.equal(
+    grade(pair, "READY,PENDING", { tool_events: events }).action,
+    "match",
+  );
+  assert.equal(
+    grade(pair, "READY,PENDING", { tool_events: events.reverse() }).action,
+    "wrongTool",
+  );
+});
+test("full reports preserve verdicts, coverage and metrics without private data", () => {
+  const full = {
+    ...report,
+    rows: allChecks.map((t, i) => ({
+      id: t.id,
+      ms: i + 10,
+      tokens: 120,
+      usd: 0.00012,
+      ...(i % 10 ? { action: "match" } : { error: "skipped" }),
+      ...(t.group === "budget" ? { limitMs: 2000, limitUsd: 0.1 } : {}),
+    })),
+  };
+  const link = pack(full);
+  assert.ok(link.length < 6000);
+  assert.deepEqual(unpack(link), full);
+  const a = breakdown(full.rows);
+  assert.equal(a.length, 20);
+  assert.equal(
+    a.reduce((n, g) => n + g.passed, 0),
+    90,
+  );
+  assert.throws(() =>
+    sanitize({ ...full, rows: [...full.rows, full.rows[0]] }),
+  );
+  assert.throws(() =>
+    sanitize({
+      ...report,
+      mode: "retired",
+      rows: [{ id: "retired", ms: 0, action: "match" }],
+    }),
   );
 });

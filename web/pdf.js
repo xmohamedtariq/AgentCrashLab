@@ -1,7 +1,14 @@
 // Small offline PDF writer. Text and charts are vector objects. Only the
 // user-supplied display name may need browser font shaping.
-import { stats, definition, passed, sanitize, modes } from "./checks.js?v=3";
-import { usageSummary } from "./quality.js";
+import {
+  breakdown,
+  stats,
+  definition,
+  passed,
+  sanitize,
+  modes,
+} from "./checks.js?v=scan100";
+import { usageSummary } from "./quality.js?v=scan100";
 const ink = "111b32",
   gray = "4c5d75",
   white = "ffffff",
@@ -15,6 +22,8 @@ const rgb = (hex) =>
     .join(" ");
 const ascii = (v) =>
   String(v)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
     .replace(/≤/g, "<=")
     .replace(/[‘’]/g, "'")
     .replace(/[“”]/g, '"')
@@ -100,7 +109,11 @@ export function makePDF(source, outcome, scope, shared = false) {
     );
     if (first) {
       text(
-        shared ? "SHARED SNAPSHOT   /   UNVERIFIED" : "AGENT REPORT",
+        mode === "sample"
+          ? "SAMPLE REPORT   /   SIMULATED DATA"
+          : shared
+            ? "SHARED SNAPSHOT   /   UNVERIFIED"
+            : "AGENT REPORT",
         36,
         77,
         9,
@@ -175,20 +188,37 @@ export function makePDF(source, outcome, scope, shared = false) {
     text(k, x + 9, 278, 8, gray, true, 109);
     text(v, x + 9, 302, 15, ink, true, 108);
   });
-  text("Results by check", 36, 354, 16, ink, true);
-  const max = Math.max(1, ...rows.map((r) => r.ms || 0));
-  rows.forEach((r, i) => {
-    const y = 389 + i * 34;
-    rect(36, y - 17, 523, 1, "e0e6f1");
-    text(definition(r.id).title, 38, y, 10, ink, true, 211);
-    if (r.ms != null && !["session", "skipped"].includes(r.error)) {
-      rect(265, y - 6, 103, 4, pale);
-      rect(265, y - 6, (103 * r.ms) / max, 4, blue);
-      text(time(r.ms), 378, y, 9, gray);
-    }
-    const [v, color] = status(r);
-    text(v, 490, y, 9, color, true);
-  });
+  if (rows.length > 9) {
+    const areas = breakdown(rows);
+    text("Results by area", 36, 348, 14, ink, true);
+    ["AREA", "PASS", "FAIL", "UNSCORED", "P95"].forEach((v, i) =>
+      text(v, [38, 274, 331, 389, 491][i], 369, 8, gray, true),
+    );
+    areas.forEach((a, i) => {
+      const y = 386 + i * 15.4;
+      rect(36, y - 11.5, 523, 0.6, "e0e6f1");
+      text(a.title, 38, y, 9, ink, true, 217);
+      text(a.passed, 274, y, 9, "00765d", true);
+      text(a.failed, 331, y, 9, a.failed ? "b53224" : gray, true);
+      text(a.unscored, 389, y, 9, a.unscored ? "966000" : gray, true);
+      text(time(a.p95ms), 491, y, 9, gray);
+    });
+  } else {
+    text("Results by check", 36, 354, 16, ink, true);
+    const max = Math.max(1, ...rows.map((r) => r.ms || 0));
+    rows.forEach((r, i) => {
+      const y = 389 + i * 34;
+      rect(36, y - 17, 523, 1, "e0e6f1");
+      text(definition(r.id).title, 38, y, 10, ink, true, 211);
+      if (r.ms != null && !["session", "skipped"].includes(r.error)) {
+        rect(265, y - 6, 103, 4, pale);
+        rect(265, y - 6, (103 * r.ms) / max, 4, blue);
+        text(time(r.ms), 378, y, 9, gray);
+      }
+      const [v, color] = status(r);
+      text(v, 490, y, 9, color, true);
+    });
+  }
   rect(36, 696, 523, 82, pale);
   text("Scope and limitations", 48, 715, 10, ink, true);
   text(scope, 48, 731, 9, gray, false, 493);
@@ -228,7 +258,7 @@ export function makePDF(source, outcome, scope, shared = false) {
     const t = definition(r.id),
       d = outcome(r);
     const lines = [
-      ["Test", t.question],
+      ["Test", t.summary ?? t.question],
       ["Expected", d.expected],
       ["Observed", d.observed],
       ["Guidance", d.advice],

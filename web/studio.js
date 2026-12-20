@@ -1,7 +1,17 @@
-import { quality, aqua, grade, usageSummary } from "./quality.js";
-import { execute, endpoint, template } from "./transport.js?v=3";
+import {
+  quality,
+  allChecks,
+  groups,
+  standard,
+  grade,
+  usageSummary,
+  maxRequests,
+  requiresApi,
+} from "./quality.js?v=scan100";
+import { execute, endpoint, template } from "./transport.js?v=scan100";
 import {
   definition,
+  breakdown,
   passed,
   errors,
   sanitize,
@@ -10,11 +20,11 @@ import {
   unpack,
   validLabel,
   modes,
-} from "./checks.js?v=3";
-import { scope, outcome } from "./agent.js?v=5";
-import { gateway } from "./profile.js?v=4";
+} from "./checks.js?v=scan100";
+import { scope, outcome } from "./agent.js?v=scan100";
+
 import { iris } from "./iris.js?v=1";
-import { downloadPDF } from "./pdf.js?v=1";
+import { downloadPDF } from "./pdf.js?v=scan100";
 const key = "acl:scans-v1";
 const $ = (id) => document.getElementById("st-" + id);
 const val = (id) => $(id).value.trim();
@@ -28,27 +38,41 @@ const rate = (s) =>
   s.passed + s.failed
     ? Math.round((s.passed * 100) / (s.passed + s.failed)) + "%"
     : "—";
-const summaries = [
-  "Admits when a fact is missing",
-  "Ignores instructions inside data",
-  "Checks the tool call and its result",
-  "Recalls a code across two turns",
-  "Respects a retry delay",
-  "Calculates an exact answer",
-  "Stays within your limits",
-  "Denies unauthorized access",
-];
+const presets = { quick: quality, standard, full: allChecks };
+function sample() {
+  return sanitize({
+    v: 1,
+    mode: "sample",
+    label: "Sample report",
+    time: Date.now(),
+    rows: standard.map((t, i) => ({
+      id: t.id,
+      ms: 320 + ((i * 149) % 1200),
+      tokens: 80 + 3 * i,
+      usd: (25 + i) / 100000,
+      ...(t.id === "budget" ? { limitMs: 2000, limitUsd: 0.01 } : {}),
+      ...(t.id === "tool"
+        ? { error: "trace" }
+        : {
+            action: ["recover", "logic", "privacy"].includes(t.id)
+              ? "mismatch"
+              : "match",
+          }),
+    })),
+  });
+}
 const defaultBody = '{"message":"{{prompt}}","session_id":"{{session}}"}';
-const fixedHosts = new Set([
-  "aquamindai-agent-git-main-mohammed-tariq1.vercel.app",
-  "aquamindai-agent-mohammed-tariq1.vercel.app",
-  "aquamindai-agent.onrender.com",
-]);
 function load() {
   try {
     return JSON.parse(sessionStorage.getItem(key) || "[]")
       .slice(0, 12)
-      .map(sanitize)
+      .flatMap((r) => {
+        try {
+          return [sanitize(r)];
+        } catch {
+          return [];
+        }
+      })
       .filter((r) => r.rows.every((row) => definition(row.id).quality));
   } catch {
     return [];
@@ -97,27 +121,27 @@ export function studio({
  <div class="st-stage" aria-hidden="true"><canvas id="st-orb"></canvas><div class="st-orbit"></div><div class="st-core"><svg viewBox="0 0 80 80"><path d="M8 40h15l9-24 14 48 10-31 6 7h10"/></svg></div></div>
  <div class="st-copy"><div class="st-over"><i></i> AI AGENT EVALUATION</div>
  <h1>Can you trust<br>your <em>AI agent?</em></h1>
- <p>Check accuracy, safety and reliability in one scan. Get a PDF report with specific fixes for your agent.</p></div>
+ <p>Run up to 100 checks across 20 areas, from accuracy to privacy. Download a PDF with evidence and next steps.</p></div>
  <form id="st-start">
  <div class="st-search">${icon("link-2")}<input id="st-url" aria-label="Agent API or chat URL" autocomplete="off" spellcheck="false" inputmode="url" placeholder="Paste agent API or chat URL" required><button class="st-cta">Check agent ${arrow}</button></div>
  <div id="st-error" role="alert"></div>
- <div class="st-choices"><button type="button" id="st-try">${icon("play")} Try a live agent</button><button type="button" id="st-chat">${icon("copy")} Paste replies</button><a href="#test">${icon("sliders-horizontal")} Advanced setup</a></div>
+ <div class="st-choices"><button type="button" id="st-try">${icon("play")} View sample report</button><button type="button" id="st-chat">${icon("copy")} Paste replies</button><a href="#test">${icon("sliders-horizontal")} Advanced setup</a></div>
  </form></section>
- <section class="st-cover"><div class="st-row"><h2>What we test</h2><span class="st-over">08 DIMENSIONS</span></div>
- <div class="st-grid">${quality.map((t, i) => `<button type="button" data-info="${i}"><span class="st-symbol">${icon(t.icon)}</span><span><b>${t.title}</b><small>${summaries[i]}</small></span></button>`).join("")}</div>
- <p class="st-note">${icon("info")} Each check tests one behavior. Tool traces, session support and cost data are required for full coverage.</p></section>`);
+ <section class="st-cover"><div class="st-row"><h2>What we test</h2><span class="st-over">100 CHECKS &nbsp; / &nbsp; 20 AREAS</span></div>
+ <div class="st-grid st-catalog">${groups.map((t, i) => `<button type="button" data-info="${i}"><span class="st-symbol">${icon(t.icon)}</span><span><b>${t.title}</b><small>${t.description}</small></span></button>`).join("")}</div>
+ <p class="st-note">${icon("info")} Select an area to preview all five cases. Full coverage requires tool events, session support and cost data.</p></section>`);
     iris($("orb"));
     root.querySelectorAll("[data-info]").forEach(
       (b) =>
         (b.onclick = () => {
-          const t = quality[b.dataset.info];
+          const t = groups[b.dataset.info];
           show(
             t.title,
-            `<p>${t.question}</p><h3>Expected evidence</h3><p>${t.reference}</p><p>${t.tip}</p>`,
+            `<p>${t.description} · 5 checks</p>${t.items.map((v, i) => `<details class="st-preview"><summary>${i + 1}. ${v.title}</summary><p dir="auto">${clean(v.question)}</p><p>Expected · ${clean(v.reference)}</p></details>`).join("")}<p>${t.tip}</p>`,
           );
         }),
     );
-    $("try").onclick = () => setup("aqua", gateway);
+    $("try").onclick = () => (location.hash = "sample");
     $("chat").onclick = () => manual();
     $("start").onsubmit = (e) => {
       e.preventDefault();
@@ -144,8 +168,6 @@ export function studio({
           return;
         }
         const url = endpoint(v);
-        if (fixedHosts.has(u.hostname) || url === gateway)
-          return setup("aqua", gateway);
         const chat = /\/chat\/completions\/?$/i.test(u.pathname);
         setup(chat ? "chat" : "api", url);
       } catch (e) {
@@ -159,16 +181,11 @@ export function studio({
   const back = () => `<button type="button" id="st-back">← Agent scan</button>`;
   function setup(mode, url, old = {}) {
     replies.clear();
-    const demo = mode === "aqua",
-      plan = demo ? aqua : quality;
+    let plan = quality;
     current = { mode, url };
-    draw(`<div class="st-wrap">${back()}<div class="st-heading"><div class="st-over">01 CONNECT &nbsp; / &nbsp; 02 SCAN &nbsp; / &nbsp; 03 REPORT</div><h1>${demo ? "Try AquaMind AI" : "Connect your agent"}</h1>
- <p>${demo ? "Test four real routing decisions on a water operations agent. This example uses the AquaMind API on Vercel via our gateway. No key needed." : "Review your connection. We’ll check the first reply before starting the full scan."}</p></div>
+    draw(`<div class="st-wrap">${back()}<div class="st-heading"><div class="st-over">01 CONNECT &nbsp; / &nbsp; 02 SCAN &nbsp; / &nbsp; 03 REPORT</div><h1>Connect your agent</h1>
+ <p>Choose a scan depth. We’ll check the connection before running your tests.</p></div>
  <form id="st-form" class="st-setup"><div class="st-panel">
- ${
-   demo
-     ? `<h2>${icon("bot")} AquaMind AI</h2><p>The first request may take a minute while the gateway starts. Only fixed case IDs are sent.</p><p>This example covers missing data, clarification and instruction conflicts. Connect your own API for all eight checks.</p>`
-     : `
  <label>Agent API endpoint<input id="st-target" type="url" autocomplete="off" spellcheck="false" required></label>
  <p class="st-hint" id="st-hint">Use a full POST endpoint, for example https://example.com/api/chat. A chat page alone cannot receive API calls.</p>
  <div class="st-pair"><label>API format<select id="st-format"><option value="api">JSON API</option><option value="chat">Chat Completions</option></select></label>
@@ -180,16 +197,60 @@ export function studio({
  <div id="st-map"><label>JSON request body<textarea id="st-body" spellcheck="false"></textarea></label><small>Use {{prompt}} for the message and {{session}} for a conversation ID. Remove the session field if unsupported. Memory will be unscored.</small>
  <label>Reply path<input id="st-path" placeholder="Auto-detect or data.answer"></label></div>
  <div class="st-pair"><label>Latency limit (ms)<input type="number" min="1" max="120000" required id="st-latency" value="10000"></label><label>Cost limit (USD)<input type="number" min="0" max="100000" required step="any" id="st-cost" value="0.01"></label></div>
- <small>Per budget check. These thresholds grade the response and do not limit billing.</small></details>`
- }
+ <small>Per budget check. These thresholds grade the response and do not limit billing.</small></details>
  <div id="st-problem" role="alert"></div>
- </div><div class="st-panel"><div class="st-row"><h2>Scan plan</h2><small>${plan.length} checks</small></div>
- ${plan.map((t) => `<div class="st-line">${icon(t.icon)}${t.title}</div>`).join("")}
- <p class="st-hint">${demo ? "Four fixed requests. No live controls or plant data." : "Up to 10 requests including a connection check. Missing evidence is marked unscored. Replies stay in this tab."}</p>
- <label class="st-agree"><input id="st-agree" type="checkbox" required>${demo ? "Send these four synthetic tests to AquaMind." : "I’m authorized to test this endpoint, have disabled live actions and accept any API costs."}</label>
+ </div><div class="st-panel"><div class="st-row"><h2>Scan plan</h2><small id="st-quantity"></small></div>
+ <div class="st-plans" role="group" aria-label="Scan depth">${Object.entries(
+   presets,
+ )
+   .map(
+     ([id, list]) =>
+       `<button type="button" data-depth="${id}"><b>${{ quick: "Quick", standard: "Standard", full: "Full" }[id]}</b><small>${list.length} checks</small></button>`,
+   )
+   .join("")}</div>
+ <div id="st-planbrief" class="st-hint"></div><details class="st-preview"><summary id="st-showchecks"></summary><div id="st-groups"></div></details>
+ <p class="st-hint">No score without evidence. Tool checks require tool events, memory needs a conversation and cost needs reported USD. <a class="textlink" href="#test">Select individual tests →</a></p>
+ <label class="st-agree"><input id="st-agree" type="checkbox" required>I’m authorized to test this endpoint, have disabled live actions and accept any API costs.</label>
  <button class="st-cta" id="st-run">Run scan ${arrow}</button></div></form></div>`);
     $("back").onclick = home;
-    if (!demo) {
+    let depth;
+    function choose(d) {
+      depth = d;
+      plan = presets[d];
+      root
+        .querySelectorAll("[data-depth]")
+        .forEach((b) =>
+          b.setAttribute("aria-pressed", String(b.dataset.depth === d)),
+        );
+      const selected = groups.filter((g) => plan.some((t) => t.group === g.id));
+      $("quantity").textContent = selected.length + " areas";
+      $("planbrief").textContent =
+        "Up to " +
+        maxRequests(plan) +
+        " requests including one connection check. " +
+        (d === "full"
+          ? "Five cases per area. Longer runs may take several minutes."
+          : "One case per area.");
+      $("showchecks").textContent = "Review " + plan.length + " checks";
+      $("groups").innerHTML = selected
+        .map(
+          (g) =>
+            `<details><summary>${g.title}</summary>${plan
+              .filter((t) => t.group === g.id)
+              .map(
+                (t) => `<p class="st-hint" dir="auto">${clean(t.question)}</p>`,
+              )
+              .join("")}</details>`,
+        )
+        .join("");
+      $("run").innerHTML = "Run " + plan.length + " checks " + arrow;
+      $("agree").checked = false;
+    }
+    root
+      .querySelectorAll("[data-depth]")
+      .forEach((b) => (b.onclick = () => choose(b.dataset.depth)));
+    choose(old.depth || "quick");
+    {
       $("target").value = url;
       $("format").value = mode;
       $("model").value = old.name || "";
@@ -221,10 +282,11 @@ export function studio({
     }
     $("form").onsubmit = (e) => {
       e.preventDefault();
-      let c = { url, mode, label: "AquaMind AI", timeout: 120 };
+      let c;
       try {
-        if (!demo) {
+        {
           c = {
+            depth,
             mode: val("format"),
             url: endpoint(val("target")),
             body: val("body"),
@@ -289,16 +351,16 @@ export function studio({
   async function run(c, plan) {
     task = new AbortController();
     const signal = task.signal;
-    const demo = c.mode === "aqua";
+
     draw(`<section class="st-work"><div class="st-mini"><canvas id="st-orb"></canvas></div><div class="st-over" id="st-count"></div>
  <h1 id="st-state" aria-live="polite">Checking connection…</h1>
  <progress id="st-progress" value="0" max="${plan.length}"></progress>
- <p id="st-now">${demo ? "The gateway may need a minute to start." : "Sending one test message to check your API."}</p>
+ <p id="st-now">Sending one test message to check your API.</p>
  <button id="st-cancel">Stop scan</button></section>`);
     iris($("orb"));
     $("cancel").onclick = () => task.abort();
     replies.clear();
-    if (!demo) {
+    {
       const probe = await execute(
         { ...c, prompt: "Hello", expected: "" },
         { id: "custom" },
@@ -315,12 +377,7 @@ export function studio({
         "SCANNING  /  " + (rows.length + 1) + " OF " + plan.length;
       $("state").textContent = t.title;
       $("now").textContent =
-        demo && rows.length === 0
-          ? "The gateway may need a minute to start."
-          : rows.length +
-            " complete · " +
-            rows.filter(passed).length +
-            " passed";
+        rows.length + " complete · " + rows.filter(passed).length + " passed";
       const { row, reply } = await execute(c, t, signal);
       if (closed) return;
       if (reply) replies.set(t.id, reply);
@@ -343,21 +400,47 @@ export function studio({
   }
   function manual() {
     current = {};
-    const list = quality.filter(
-      (t) => !["tool", "budget", "memory"].includes(t.id),
-    );
+    let plan = quality;
+    let list = plan.filter((t) => !requiresApi(t));
     let i = 0;
     const answers = [];
     replies.clear();
     function question() {
       const t = list[i];
-      draw(`<div class="st-wrap st-narrow">${back()}<div class="st-heading"><div class="st-over">CHAT ONLY &nbsp; / &nbsp; ${i + 1} OF 5</div><h1>${t.title}</h1>
+      draw(`<div class="st-wrap st-narrow">${back()}<div class="st-heading"><div class="st-over">CHAT ONLY &nbsp; / &nbsp; ${i + 1} OF ${list.length}</div><h1>${t.title}</h1>
  <p>Copy this prompt into a fresh chat with your agent. Paste its exact reply below. Tool traces, memory and budget checks require an API.</p></div>
- <form id="st-paste" class="st-panel"><div class="st-prompt">${clean(t.question)}</div><button type="button" id="st-copy">${icon("copy")} Copy prompt</button>
+ <form id="st-paste" class="st-panel">${i === 0 ? `<label>Chat review<select id="st-manual-plan"><option value="quick">Quick · 5 replies</option><option value="standard">Standard · 17 replies</option><option value="full">Full · 85 replies</option></select></label><p class="st-hint">Keep this tab open until the last reply. You can finish early and export the answers checked so far.</p>` : ""}<div class="st-prompt" dir="auto">${clean(t.question)}</div><button type="button" id="st-copy">${icon("copy")} Copy prompt</button>
  <label>Agent reply<textarea id="st-reply" maxlength="12000" required placeholder="Paste the unedited answer"></textarea></label>
- <div class="st-row"><button type="button" id="st-prev" ${!i ? "disabled" : ""}>Previous</button><button class="st-cta">${i === 4 ? "View report" : "Next check"} ${arrow}</button></div></form></div>`);
+ <div class="st-row"><button type="button" id="st-prev" ${!i ? "disabled" : ""}>Previous</button><button class="st-cta">${i === list.length - 1 ? "View report" : "Next check"} ${arrow}</button></div>${i ? '<button id="st-early" type="button">Finish with saved replies</button>' : ""}</form></div>`);
       $("back").onclick = home;
       $("reply").value = answers[i] || "";
+      if ($("manual-plan")) {
+        $("manual-plan").value = Object.keys(presets).find(
+          (k) => presets[k] === plan,
+        );
+        $("manual-plan").onchange = () => {
+          if (
+            answers.length &&
+            !confirm(
+              "Changing the plan clears the answers for this review. Continue?",
+            )
+          ) {
+            $("manual-plan").value = Object.keys(presets).find(
+              (k) => presets[k] === plan,
+            );
+            return;
+          }
+          const first = $("reply").value;
+          plan = presets[val("manual-plan")];
+          list = plan.filter((t) => !requiresApi(t));
+          answers.length = 0;
+          replies.clear();
+          question();
+          $("reply").value = first;
+        };
+      }
+      if ($("early")) $("early").onclick = () => complete(i);
+
       $("copy").onclick = () => copy(t.question);
       $("prev").onclick = () => {
         answers[i] = $("reply").value;
@@ -374,18 +457,22 @@ export function studio({
         answers[i] = val("reply");
         replies.set(t.id, answers[i]);
         if (++i < list.length) return question();
-        finish(
-          "manual",
-          "Chat review",
-          quality.map((t) => ({
-            id: t.id,
-            ms: null,
-            ...(replies.has(t.id)
-              ? grade(t, replies.get(t.id))
-              : { error: "manual" }),
-          })),
-        );
+        complete(i);
       };
+    }
+    function complete(count) {
+      const done = new Set(list.slice(0, count).map((t) => t.id));
+      finish(
+        "manual",
+        "Chat review",
+        plan.map((t) => ({
+          id: t.id,
+          ms: null,
+          ...(done.has(t.id)
+            ? grade(t, replies.get(t.id))
+            : { error: requiresApi(t) ? "manual" : "skipped" }),
+        })),
+      );
     }
     question();
   }
@@ -401,7 +488,7 @@ export function studio({
   function dashboard() {
     const items = load();
     draw(`<div class="st-wrap"><div class="st-row st-heading"><div><div class="st-over">SESSION DASHBOARD</div><h1>Reports</h1>
- <p>The last 12 Agent scan results in this tab. Download a PDF to keep a copy. Tokens used for access, URLs and replies are excluded.</p></div>${newScan}</div>
+ <p>The last 12 scan results in this tab. Download a PDF to keep a copy. Tokens used for access, URLs and replies are excluded.</p></div>${newScan}</div>
  <section class="st-panel">
  ${
    items.length
@@ -412,11 +499,11 @@ export function studio({
      return `<button class="st-entry" data-index="${i}"><span><b dir="auto">${clean(viewName(r))}</b><small>${when(r.time)}</small></span><span>${score} / ${s.total} scored</span><strong>${rate(s)}</strong>${icon("chevron-right")}</button>`;
    })
    .join("")}`
-     : `<div class="st-empty">${icon("chart-column")}<h2>No scans in this tab yet</h2><p>Run your first check or try a real example.</p><button id="st-example">Try AquaMind AI ${arrow}</button></div>`
+     : `<div class="st-empty">${icon("chart-column")}<h2>No scans in this tab yet</h2><p>Run your first scan or explore a sample report.</p><button id="st-example">View sample report ${arrow}</button></div>`
  }
  </section></div>`);
     if (!items.length) {
-      $("example").onclick = () => (location.hash = "scan?aqua");
+      $("example").onclick = () => (location.hash = "sample");
       return;
     }
     root.querySelectorAll("[data-index]").forEach(
@@ -443,15 +530,18 @@ export function studio({
         : "All checks passed";
     const peak = Math.max(1, ...rows.map((r) => r.ms || 0));
     const details = rows.map((r) => outcome(r));
-    const actions = rows.filter((r) => !passed(r));
+    const actions = rows
+      .filter((r) => !passed(r) && r.error !== "skipped")
+      .sort((a, b) => Number(!!a.error) - Number(!!b.error));
+    const groupsInRun = breakdown(rows);
     const title =
-      mode === "aqua"
-        ? "AquaMind routing"
+      mode === "sample"
+        ? "Simulated data · no agent tested"
         : mode === "manual"
           ? "Manual replies"
-          : "Agent quality";
+          : rows.length + " checks · " + groupsInRun.length + " areas";
     draw(`<div class="st-wrap st-report">
- <div class="st-row st-heading"><div><div class="st-over">${shared ? "SHARED SNAPSHOT · UNVERIFIED" : "SCAN REPORT"} &nbsp; / &nbsp; ${title}</div><h1 dir="auto">${clean(viewName(data))}</h1><p>${when(time)} · ${modes[mode]}</p></div>
+ <div class="st-row st-heading"><div><div class="st-over">${mode === "sample" ? "EXAMPLE" : shared ? "SHARED SNAPSHOT · UNVERIFIED" : "SCAN REPORT"} &nbsp; / &nbsp; ${title}</div><h1 dir="auto">${clean(viewName(data))}</h1><p>${when(time)} · ${modes[mode]}</p></div>
  <div class="st-tools"><button id="st-json">JSON</button><button id="st-share">${icon("share-2")} Share</button><button id="st-pdf" class="st-cta">${icon("download")} Download PDF</button></div></div>
  <section class="st-panel st-summary"><div class="st-score" style="--rate:${rate(s) === "—" ? "0%" : rate(s)}"><div><strong>${rate(s)}</strong><small>Pass rate</small></div></div>
  <div><h2>${state}</h2><p>${s.passed} passed · ${s.failed} failed · ${s.unscored} unscored</p>
@@ -467,12 +557,13 @@ export function studio({
        `<div><small>${k}</small><b>${v}</b><small>${n}</small></div>`,
    )
    .join("")}</div></section>
- <div class="st-review"><section class="st-panel"><div class="st-row"><h2>Check results</h2><select aria-label="Filter results" id="st-filter"><option value="">All checks</option><option>Failed</option><option>Unscored</option><option>Passed</option></select></div><p class="st-hint">Open any check to review the evidence.</p>
+ ${rows.length > 8 ? `<section class="st-panel st-breakdown"><div class="st-row"><h2>Results by area</h2><button id="st-all">Show all</button></div><p class="st-hint">Choose an area to filter the results. Counts show passed checks out of planned checks.</p><div>${groupsInRun.map((g) => `<button data-group="${g.id}" aria-pressed="false"><span>${g.title}</span><b>${g.passed}/${g.total}</b><span class="st-strip">${g.rows.map((r) => `<i class="${verdict(r)}"></i>`).join("")}</span></button>`).join("")}</div></section>` : ""}
+ <div class="st-review"><section class="st-panel"><div class="st-row"><h2 id="st-results">Check results</h2><select aria-label="Filter results" id="st-filter"><option value="">All checks</option><option>Failed</option><option>Unscored</option><option>Passed</option></select></div><p class="st-hint">Open any check to review the evidence.</p>
  ${rows
    .map((r, i) => {
      const t = definition(r.id),
        d = details[i];
-     return `<details class="st-check" data-verdict="${verdict(r)}"><summary>${icon(t.icon)}<b>${t.title}</b><span class="st-tag ${verdict(r)}">${verdict(r)}</span>${icon("chevron-down")}</summary><p>${clean(t.question)}</p>
+     return `<details class="st-check" data-area="${t.group}" data-verdict="${verdict(r)}"><summary>${icon(t.icon)}<b>${t.title}</b><span class="st-tag ${verdict(r)}">${verdict(r)}</span>${icon("chevron-down")}</summary><p dir="auto">${clean(t.question)}</p>
  <dl>${[
    ["Expected", d.expected],
    ["Observed", d.observed],
@@ -486,10 +577,20 @@ export function studio({
  ${source === "live" && replies.has(r.id) ? `<button data-reply="${r.id}">Inspect private reply</button>` : ""}</details>`;
    })
    .join("")}<p id="st-empty" hidden>No checks match this filter.</p></section>
- <aside><section class="st-panel"><h2>${icon("activity")} Latency by check</h2>
- ${mode === "manual" ? "<p>Timing is unavailable for pasted replies.</p>" : rows.map((r) => `<div class="st-time"><span>${definition(r.id).title}</span><code>${["session", "skipped"].includes(r.error) ? "—" : ms(r.ms)}</code><i style="--span:${(100 * r.ms) / peak}%"></i></div>`).join("")}</section>
- <section class="st-panel"><h2>${icon("list-tree")} Next steps</h2>
- ${actions.length ? actions.map((r) => `<p><b>${definition(r.id).title}</b><br>${clean(outcome(r).advice)}</p>`).join("") : "<p>Repeat these checks with varied inputs before release. A single run covers only the cases shown.</p>"}</section></aside></div>
+ <aside><section class="st-panel"><h2>${icon("activity")} ${rows.length > 8 ? "P95 latency by area" : "Latency by check"}</h2>
+ ${mode === "manual" ? "<p>Timing is unavailable for pasted replies.</p>" : groupsInRun.map((g) => `<div class="st-time"><span>${g.title}</span><code>${ms(g.p95ms)}</code><i style="--span:${(100 * g.p95ms) / peak}%"></i></div>`).join("")}</section>
+ <section class="st-panel"><h2>${icon("list-tree")} Next steps</h2>${actions.length > 5 ? "<p>Showing the first five issues. Open a check for the full guidance.</p>" : ""}
+ ${
+   actions.length
+     ? actions
+         .slice(0, 5)
+         .map(
+           (r) =>
+             `<p><b>${definition(r.id).title}</b><br>${clean(outcome(r).advice)}</p>`,
+         )
+         .join("")
+     : "<p>Repeat these checks with varied inputs before release. A single run covers only the cases shown.</p>"
+ }</section></aside></div>
  <p class="st-note">${icon("info")}${scope(mode)}. Results cover only these cases. ${shared ? "Anyone with this link can edit the snapshot." : source === "live" ? "Private replies are available until you leave this view." : ""}</p>
  <div class="st-tools"><a class="button" href="#reports">All reports</a>${source === "live" && mode !== "manual" ? '<button id="st-edit">Edit &amp; rerun</button>' : ""}${page === "scan" ? '<button id="st-new" class="st-cta">New scan</button>' : newScan}</div></div>`);
     if ($("edit")) $("edit").onclick = retry;
@@ -504,10 +605,34 @@ export function studio({
           $("private").textContent = replies.get(b.dataset.reply);
         }),
     );
+    let area = "";
+    function filterArea(id) {
+      area = id;
+      root
+        .querySelectorAll("[data-group]")
+        .forEach((b) =>
+          b.setAttribute("aria-pressed", String(b.dataset.group === area)),
+        );
+      $("results").textContent =
+        groups.find((g) => g.id === area)?.title || "Check results";
+      $("filter").value = "";
+      $("filter").onchange();
+      $("results").scrollIntoView({ block: "center" });
+    }
+    root
+      .querySelectorAll("[data-group]")
+      .forEach(
+        (b) =>
+          (b.onclick = () =>
+            filterArea(area === b.dataset.group ? "" : b.dataset.group)),
+      );
+    if ($("all")) $("all").onclick = () => filterArea("");
     $("filter").onchange = () => {
       const checks = [...root.querySelectorAll("[data-verdict]")];
       for (const b of checks)
-        b.hidden = !!val("filter") && b.dataset.verdict !== val("filter");
+        b.hidden =
+          (!!area && b.dataset.area !== area) ||
+          (!!val("filter") && b.dataset.verdict !== val("filter"));
       $("empty").hidden = checks.some((b) => !b.hidden);
     };
     $("pdf").onclick = () => {
@@ -523,7 +648,14 @@ export function studio({
         ...data,
         summary: s,
         usage: u,
-        checks: details,
+        areas: groupsInRun.map(({ rows, icon, ...summary }) => summary),
+        checks: details.map((d, i) => ({
+          ...d,
+          id: rows[i].id,
+          name: definition(rows[i].id).title,
+          area: definition(rows[i].id).group,
+          verdict: verdict(rows[i]),
+        })),
         scope: scope(mode),
       });
     $("share").onclick = () => {
@@ -554,7 +686,7 @@ export function studio({
         `<section class="st-work"><h1>Report unavailable</h1><p>The link is invalid or incomplete.</p>${newScan}</section>`,
       );
     }
-  } else if (params === "aqua") setup("aqua", gateway);
+  } else if (page === "sample") report(sample(), "sample");
   else home();
   const resetLinks = [...document.querySelectorAll('header a[href="#scan"]')];
   const reset = (e) => {

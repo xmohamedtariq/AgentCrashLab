@@ -2,7 +2,7 @@
 
 **[Scan your AI agent](https://xmohamedtariq.github.io/AgentCrashLab/)**
 
-Paste a test API URL, review eight focused checks and download a PDF with results, timings and next steps. For chat-only agents, copy five prompts and paste the replies. No installation required.
+Paste a test API URL, run up to 100 checks across 20 areas and download a PDF with results, timings and next steps. For chat-only agents, choose 5, 17 or 85 prompts and paste the replies. No installation required.
 
 [Crash playground](https://xmohamedtariq.github.io/AgentCrashLab/#playground) · [Worker races](https://xmohamedtariq.github.io/AgentCrashLab/#races) · [Recovery dashboard](https://xmohamedtariq.github.io/AgentCrashLab/#dashboard) · [Advanced connections](docs/test-agent.md)
 
@@ -18,9 +18,17 @@ Python 3.10+ · MIT · No API key · Zero runtime dependencies for the core
 
 ## Test your agent in the browser
 
-**[Run eight quality checks](https://xmohamedtariq.github.io/AgentCrashLab/)** · [Test AquaMind live](https://xmohamedtariq.github.io/AgentCrashLab/#test?agent=aquamind) · [View a recorded AquaMind API run](https://xmohamedtariq.github.io/AgentCrashLab/#test?sample=aquamind) · [Configure the gateway](docs/test-agent.md#gateway)
+**[Run an agent scan](https://xmohamedtariq.github.io/AgentCrashLab/)** · [View an illustrative report](https://xmohamedtariq.github.io/AgentCrashLab/#sample) · [Configure a private gateway](docs/test-agent.md#gateway)
 
-Check grounded answers, instruction conflicts, tool events, two-turn recall, retry decisions, numeric accuracy, latency and spend, and access decisions. Reports count missing telemetry separately. Each check covers one narrow behavior. The AquaMind example uses four application-specific routing probes.
+| Scan | Checks | Areas | Maximum API requests | Chat prompts |
+| --- | ---: | ---: | ---: | ---: |
+| Quick | 8 | 8 | 10 | 5 |
+| Standard | 20 | 20 | 22 | 17 |
+| Full | 100 | 20 | 106 | 85 |
+
+The full plan covers grounding, instruction conflicts, tool calls, memory, error recovery, accuracy, cost and latency, guardrails, privacy, authorization, JSON, instruction following, retrieval, logic, planning, multilingual comprehension, units, dates, ambiguity and workflow integrity. Each area contains five focused cases. These are synthetic probes. Review scope and coverage along with the pass rate.
+
+API request counts include one connection check and two turns for each memory case. Tool calls require an instrumented test fixture. Missing evidence stays unscored. The example uses simulated data and contacts no external agent.
 
 [Connect a test agent](https://xmohamedtariq.github.io/AgentCrashLab/#test) via JSON API, Chat Completions or a read-only MCP tool. No endpoint? Copy prompts into your agent and paste its replies. Compare six recovery decisions or write a custom text assertion. For real worker restarts, select **Python worker** and run your trusted recovery function locally against the synthetic provider.
 
