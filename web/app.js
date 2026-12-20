@@ -1,4 +1,4 @@
-import { mountAgent } from "./agent.js";
+import { mountAgent } from "./agent.js?v=3";
 let leaveAgent;
 import { raceLab } from "./races.js?v=0.2.0";
 import {
@@ -550,7 +550,7 @@ function docs() {
       "Reproduce a browser case in a real Python worker.",
       btn("new", "flask-conical", "Open playground", "primary"),
     ) +
-    `<div class="guide"><section class="panel"><h2>${icon("bot")}Test Your Agent</h2><p>Connect an agent API, Chat Completions endpoint or read-only MCP tool. Use Paste replies for a chat-only agent. For a process crash and ledger checks, run your trusted recovery function with Python worker.</p><p>Shared links contain redacted, editable results. No agent tests are written to playground history.</p><a class="textlink" href="#test">Set up your test →</a></section><section class="panel"><h2>${icon("terminal")}Quick start</h2>${installPanel()}</section>
+    `<div class="guide"><section class="panel"><h2>${icon("bot")}Test Your Agent</h2><p>Choose Agent quality for eight focused checks or Recovery decisions for six retry scenarios. Use Test connection to check the response before running the suite. Connect an agent API, Chat Completions endpoint or read-only MCP tool. Use Paste replies for a chat-only agent. For a process crash and ledger checks, run your trusted recovery function with Python worker.</p><p>Shared links contain redacted, editable results. No agent tests are written to playground history.</p><a class="textlink" href="#test">Set up your test →</a><p><a class="textlink" href="#test?sample=aquamind">Inspect the recorded AquaMind results →</a></p></section><section class="panel"><h2>${icon("terminal")}Quick start</h2>${installPanel()}</section>
  <section class="panel"><h2>${icon("layers")}How the simulator works</h2>
  <p>The browser calculates a deterministic trace in JavaScript. The Python CLI stops a worker process and starts a new one. The provider stores its receipts in a separate SQLite ledger. Both use synthetic operations.</p>
  <p>In the browser, select a crash point and a recovery policy. The preview shows the full outcome. Press Run simulation to watch the individual events. Click a numbered stage to change the interruption point. Use the playback controls to pause or skip to the end.</p>

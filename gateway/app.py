@@ -3,6 +3,7 @@
 import hmac
 import json
 import os
+import re
 import threading
 import time
 import urllib.error
@@ -73,7 +74,14 @@ def dispatch(env, data):
         env.get("HTTP_AUTHORIZATION", "").encode(), ("Bearer " + secret).encode()
     ):
         return 403, {}
-    if set(data) != {"message"} or not isinstance(data["message"], str):
+    if set(data) not in ({"message"}, {"message", "session_id"}) or not isinstance(
+        data["message"], str
+    ):
+        return 400, {}
+    if "session_id" in data and (
+        not isinstance(data["session_id"], str)
+        or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", data["session_id"])
+    ):
         return 400, {}
     if not 1 <= len(data["message"]) <= 8000:
         return 400, {}

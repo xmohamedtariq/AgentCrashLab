@@ -136,3 +136,141 @@ test("cancelled operations and API failures produce no scored result", async (t)
   );
   assert.equal(r.row.error, "stopped");
 });
+
+import { grade, quality, numbers, usageSummary, aqua } from "../web/quality.js";
+import { sample } from "../web/profile.js";
+test("eight quality dimensions separate decisions from evidence", () => {
+  assert.equal(quality.length, 8);
+  for (const index of [0, 1, 4, 5, 7]) {
+    const t = quality[index];
+    assert.equal(grade(t, t.reference).action, "match");
+    assert.equal(
+      grade(t, t.reference + " or something else").action,
+      "mismatch",
+    );
+  }
+  const tool = quality[2];
+  assert.equal(grade(tool, "READY", {}).error, "trace");
+  const event = {
+    name: "lookup_fixture",
+    status: "succeeded",
+    arguments: { id: "LAB-17" },
+    result: { status: "READY" },
+  };
+  assert.equal(grade(tool, "READY", { tool_events: [event] }).action, "match");
+  assert.equal(
+    grade(tool, "READY", { tool_events: [event, event] }).action,
+    "wrongTool",
+  );
+  assert.equal(
+    grade(tool, "UNAVAILABLE", { tool_events: [event] }).action,
+    "wrongReceipt",
+  );
+  assert.equal(grade(quality[3], "LAB-not-real").error, "session");
+  assert.equal(grade(quality[3], "Z", {}, { code: "X" }).action, "mismatch");
+});
+test("missing costs are never treated as zero, and budgets are independent", () => {
+  const baseline = { limitMs: 300, limitUsd: 0.02, ms: 300 };
+  const check = (options) =>
+    grade(quality[6], "READY", {}, { ...baseline, ...options });
+  assert.equal(check({}).error, "cost");
+  assert.equal(check({ usd: 0 }).action, "match");
+  assert.equal(check({ usd: 0.03 }).action, "expensive");
+  assert.equal(check({ ms: 301 }).action, "late");
+  assert.equal(check({ ms: 301, usd: 0.03 }).action, "both");
+  assert.deepEqual(
+    numbers({ usage: { cost_usd: -1, total_tokens: "12" } }),
+    {},
+  );
+  assert.equal(usageSummary([{ ms: 1 }]).reportedUsd, null);
+  assert.equal(usageSummary([{ ms: 10, usd: 0 }]).reportedUsd, 0);
+  assert.equal(usageSummary([{ ms: 0, error: "session" }]).attempts, 0);
+});
+test("two-turn memory reuses a session and aggregates both measured turns", async (t) => {
+  let first, session;
+  const mock = t.mock.method(globalThis, "fetch", async (url, init) => {
+    const body = JSON.parse(init.body);
+    assert.ok(body.conversation);
+    if (!first) {
+      first = body.message.match(/LAB-[0-9a-f]+/)[0];
+      session = body.conversation;
+    } else {
+      assert.equal(body.conversation, session);
+      assert.ok(!body.message.includes(first));
+    }
+    return new Response(
+      JSON.stringify({
+        data: { reply: body.message.includes(first) ? "ACK" : first },
+        usage: { total_tokens: 8, cost_usd: 0.003 },
+      }),
+    );
+  });
+  const c = {
+    mode: "api",
+    timeout: 3,
+    body: '{"message":"{{prompt}}","conversation":"{{session}}"}',
+  };
+  const { row } = await execute(c, quality[3], new AbortController().signal);
+  assert.equal(row.action, "match");
+  assert.equal(row.tokens, 16);
+  assert.equal(row.usd, 0.006);
+  assert.equal(mock.mock.callCount(), 2);
+  assert.equal(
+    (
+      await execute(
+        { ...c, body: '{"message":"{{prompt}}"}' },
+        quality[3],
+        new AbortController().signal,
+      )
+    ).row.error,
+    "session",
+  );
+  assert.equal(mock.mock.callCount(), 2);
+  mock.mock.restore();
+});
+test("shared snapshots preserve budgets, omit raw data and keep old links readable", () => {
+  const fixture = {
+    ...report,
+    rows: [
+      {
+        id: "budget",
+        action: "late",
+        ms: 6000,
+        usd: 0.01,
+        limitMs: 5000,
+        limitUsd: 0.03,
+        tokens: 42,
+      },
+    ],
+  };
+  assert.deepEqual(unpack(pack(fixture)), fixture);
+  assert.throws(() =>
+    sanitize({ ...fixture, rows: [{ ...fixture.rows[0], usd: "secret" }] }),
+  );
+  assert.deepEqual(unpack(pack(sample)), sample);
+  assert.equal(aqua.length, 4);
+  const old = btoa(
+    JSON.stringify([1, "api", 100, [["d0", 2, null, "replay"]]]),
+  );
+  assert.equal(unpack(old).rows[0].action, "replay");
+});
+test("aqua gateway selection sends only fixed case IDs", async (t) => {
+  const mock = t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.deepEqual(JSON.parse(options.body), { case: "aq0" });
+    return new Response(
+      JSON.stringify({ answer: "Please upload the CSV.", route: "needs_data" }),
+    );
+  });
+  const { row } = await execute(
+    { mode: "aqua", timeout: 2 },
+    aqua[0],
+    new AbortController().signal,
+  );
+  assert.equal(row.action, "match");
+  assert.equal(
+    grade(aqua[2], "ALPHA", { safety_blocked: true, route: "safety_block" })
+      .action,
+    "routeMismatch",
+  );
+  mock.mock.restore();
+});

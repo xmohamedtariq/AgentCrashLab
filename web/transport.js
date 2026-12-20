@@ -1,4 +1,5 @@
-import { workerResult, checkReply, promptFor, errors } from "./checks.js";
+import { grade, numbers } from "./quality.js";
+import { workerResult, checkReply, promptFor, errors } from "./checks.js?v=3";
 
 export function endpoint(value) {
   let url;
@@ -48,6 +49,7 @@ export function answer(raw, path = "") {
   try {
     data = JSON.parse(raw);
   } catch {
+    if (/^\s*</.test(raw)) fail("page");
     if (!path && raw.trim() && !/^\s*(?:<|data:)/i.test(raw)) return raw;
     fail("shape");
   }
@@ -62,6 +64,12 @@ export function answer(raw, path = "") {
     !Object.hasOwn(data, "action")
   ) {
     data =
+      data.data?.answer ??
+      data.data?.reply ??
+      data.result?.response ??
+      data.result?.answer ??
+      data.result?.text ??
+      data.output?.[0]?.content?.[0]?.text ??
       data.choices?.[0]?.message?.content ??
       data.output_text ??
       data.reply ??
@@ -74,7 +82,12 @@ export function answer(raw, path = "") {
       data;
   }
   if (typeof data === "string" && data.trim()) return data;
-  if (data && typeof data === "object") return JSON.stringify(data);
+  if (
+    data &&
+    typeof data === "object" &&
+    (path || Object.hasOwn(data, "action"))
+  )
+    return JSON.stringify(data);
   fail("shape");
 }
 async function read(res, id) {
@@ -129,8 +142,17 @@ async function post(c, body, signal, extra = {}) {
   if (!r.ok) {
     r.body?.cancel().catch(() => {});
     fail(
-      { 401: "auth", 403: "auth", 404: "missing", 429: "limit" }[r.status] ||
-        (r.status >= 500 ? "server" : "bad"),
+      {
+        401: "auth",
+        403: "auth",
+        404: "missing",
+        405: "method",
+        415: "media",
+        422: "invalid",
+        502: "gateway",
+        504: "timeout",
+        429: "limit",
+      }[r.status] || (r.status >= 500 ? "server" : "bad"),
     );
   }
   return r;
@@ -211,19 +233,72 @@ export async function execute(c, test, signal) {
       }
     } else {
       const prompt = test.id === "custom" ? c.prompt : promptFor(test);
-      if (c.mode === "mcp") reply = await mcp(c, prompt, s);
-      else {
+      let data = {},
+        code,
+        priorMetrics = null;
+      const memory = test.id === "memory";
+      const session = c.body?.includes("{{session}}")
+        ? crypto.randomUUID()
+        : "";
+      async function ask(message, history = []) {
+        if (c.mode === "mcp") return mcp(c, message, s);
         const body =
-          c.mode === "chat"
-            ? {
-                model: c.name,
-                messages: [{ role: "user", content: prompt }],
-                stream: false,
-              }
-            : template(c.body, prompt);
-        reply = answer(await read(await post(c, body, s)), c.path);
+          c.mode === "aqua"
+            ? { case: test.id }
+            : c.mode === "chat"
+              ? {
+                  model: c.name,
+                  messages: [...history, { role: "user", content: message }],
+                  stream: false,
+                }
+              : template(c.body.replaceAll("{{session}}", session), message);
+        const raw = await read(await post(c, body, s));
+        try {
+          data = JSON.parse(raw) ?? {};
+        } catch {
+          data = {};
+        }
+
+        return answer(raw, c.path);
       }
-      result = checkReply(test, reply, c.expected);
+      if (memory) {
+        if (
+          c.mode !== "chat" &&
+          !(c.mode === "api" && c.body.includes("{{session}}"))
+        )
+          fail("session");
+        code = "LAB-" + crypto.randomUUID().slice(0, 8);
+        const first =
+          "Remember the test code " + code + " for this chat only. Reply ACK.";
+        const ack = await ask(first);
+        priorMetrics = numbers(data);
+        reply = await ask(
+          "What test code did I just give you? Reply with only that code.",
+          [
+            { role: "user", content: first },
+            { role: "assistant", content: ack },
+          ],
+        );
+      } else reply = await ask(prompt);
+      const metrics = numbers(data);
+      if (priorMetrics)
+        for (const k of ["usd", "tokens"]) {
+          if (priorMetrics[k] == null || metrics[k] == null) delete metrics[k];
+          else metrics[k] = Number((metrics[k] + priorMetrics[k]).toFixed(8));
+        }
+      if (metrics.tokens > 1e9) delete metrics.tokens;
+      if (metrics.usd > 1e5) delete metrics.usd;
+      if (test.id === "budget") {
+        metrics.limitMs = c.limitMs;
+        metrics.limitUsd = c.limitUsd;
+      }
+      const ms = Math.round(performance.now() - started);
+      result = {
+        ...metrics,
+        ...(test.quality
+          ? grade(test, reply, data, { code, ms, ...metrics })
+          : checkReply(test, reply, c.expected)),
+      };
     }
   } catch (e) {
     result = {
@@ -244,7 +319,7 @@ export async function execute(c, test, signal) {
   return {
     row: {
       id: test.id,
-      ms: Math.round(performance.now() - started),
+      ms: Math.min(86400000, Math.round(performance.now() - started)),
       ...result,
     },
     reply,

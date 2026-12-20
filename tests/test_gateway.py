@@ -59,6 +59,24 @@ class GatewayTest(unittest.TestCase):
             )
             upstream.assert_called_once_with(target, {"message": "test"}, "backend")
 
+    @patch("gateway.app.upstream")
+    def test_scoped_session(self, upstream):
+        token = "B" * 32
+        with patch.dict(
+            os.environ, ACL_TARGET_URL="https://example.org/agent", ACL_ACCESS_TOKEN=token
+        ):
+            upstream.return_value = 200, {"answer": "ACK"}
+            for session, status in [("lab-4", 200), ({"id": 4}, 400), ("", 400)]:
+                self.assertEqual(
+                    self.send(
+                        {"message": "hello", "session_id": session},
+                        "/v1/agent",
+                        HTTP_AUTHORIZATION="Bearer " + token,
+                    )[0],
+                    status,
+                )
+            self.assertEqual(upstream.call_count, 1)
+
     def test_routes(self):
         self.assertEqual(self.send({}, "/health", REQUEST_METHOD="GET")[0], 200)
         self.assertEqual(self.send({}, "/v1/aquamind", REQUEST_METHOD="GET")[0], 405)
