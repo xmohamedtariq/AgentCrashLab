@@ -14,7 +14,7 @@ Python 3.10+ · MIT · No API key · Zero runtime dependencies for the core
 
 ## Test your agent in the browser
 
-**[Run eight quality checks](https://xmohamedtariq.github.io/AgentCrashLab/#test)** · [View a recorded AquaMind API run](https://xmohamedtariq.github.io/AgentCrashLab/#test?sample=aquamind) · [Configure the gateway](docs/test-agent.md#gateway)
+**[Run eight quality checks](https://xmohamedtariq.github.io/AgentCrashLab/#test)** · [Test AquaMind live](https://xmohamedtariq.github.io/AgentCrashLab/#test?agent=aquamind) · [View a recorded AquaMind API run](https://xmohamedtariq.github.io/AgentCrashLab/#test?sample=aquamind) · [Configure the gateway](docs/test-agent.md#gateway)
 
 Check grounded answers, instruction conflicts, tool events, two-turn recall, retry decisions, numeric accuracy, latency and spend, and access decisions. Reports count missing telemetry separately. Each check covers one narrow behavior. The AquaMind example uses four application-specific routing probes.
 

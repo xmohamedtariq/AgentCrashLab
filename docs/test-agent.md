@@ -49,9 +49,11 @@ A missing trace produces no verdict. An empty list records that no call occurred
 
 ## Gateway
 
+[Run AquaMind live](https://xmohamedtariq.github.io/AgentCrashLab/#test?agent=aquamind) without installing anything or providing an API key. Confirm the synthetic probes and select **Run tests**. The hosted gateway at `https://agentcrashlab-gateway.onrender.com/v1/aquamind` may need a minute to wake up. The AquaMind preset allows 120 seconds per case.
+
 [Open the recorded AquaMind run](https://xmohamedtariq.github.io/AgentCrashLab/#test?sample=aquamind). This is a captured test of four routes on the public AquaMind Vercel API via the local gateway. No production dataset or live control was used. The two missing-data cases check different requests against the same route. Model costs were not supplied.
 
-For a new run, clone the repository, execute `python -m gateway.app` and keep the terminal open. Choose **AquaMind · via gateway** and enter `http://127.0.0.1:8787/v1/aquamind`. If a browser blocks access to local services, use your hosted gateway. The public route accepts exactly one of four case IDs. The server chooses the entire prompt, never a URL or custom payload supplied by a visitor.
+For a local run, clone the repository, execute `python -m gateway.app` and keep the terminal open. Choose **AquaMind · via gateway** and enter `http://127.0.0.1:8787/v1/aquamind`. If a browser blocks access to local services, use your hosted gateway. The public route accepts exactly one of four case IDs. The server chooses the entire prompt, never a URL or custom payload supplied by a visitor.
 
 [Deploy the included Render Blueprint](https://render.com/deploy?repo=https://github.com/xmohamedtariq/AgentCrashLab). The service exposes `GET /health` and `POST /v1/aquamind`. Set **Gateway URL** to your service URL with `/v1/aquamind` appended. A cold instance can take longer to respond. Browser CORS is scoped to the published Pages origin and local workspace. The process allows four concurrent upstream calls and up to 60 requests per minute across users. This is a basic shared limit per process.
 

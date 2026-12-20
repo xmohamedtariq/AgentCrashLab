@@ -1,4 +1,4 @@
-export const gateway = "http://127.0.0.1:8787/v1/aquamind";
+export const gateway = "https://agentcrashlab-gateway.onrender.com/v1/aquamind";
 export const sample = {
   v: 1,
   mode: "aqua",
