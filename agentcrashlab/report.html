@@ -39,7 +39,7 @@ summary{cursor:pointer;font-weight:600}footer{padding:4px 0 34px;font-size:13px;
 <h1>Recovery report</h1><p id="summary"></p>
 <section id="stats" aria-label="Policy comparison"></section>
 <div class="tools"><h2 id="count"></h2><nav aria-label="Filter cases">
-<select aria-label="Scenario" id="scenario"></select><select aria-label="Policy" id="policy"></select>
+<select aria-label="Scenario" id="scenario"></select><select aria-label="Policy" id="policy"></select><select id="lease" aria-label="Lease" hidden></select>
 <select id="outcome" aria-label="Outcome"><option value="">All outcomes</option><option value="pass">Passed</option><option value="fail">Failed</option><option value="human">Human review</option></select>
 <button id="clear">Reset</button></nav></div>
 <div class="grid">
@@ -53,6 +53,7 @@ summary{cursor:pointer;font-weight:600}footer{padding:4px 0 34px;font-size:13px;
 <script type="application/json" id="dataset">__RUN_DATA__</script>
 <script>
 const data=JSON.parse(document.getElementById('dataset').textContent);
+const racing=data.kind==="races";
 const rows=data.cases, $=id=>document.getElementById(id);
 function make(parent,tag,text,cls=''){const el=document.createElement(tag);el.textContent=text;el.className=cls;parent.append(el);return el}
 const pretty=s=>s.replaceAll('_',' '), capitalize=s=>s[0].toUpperCase()+s.slice(1);
@@ -61,6 +62,23 @@ $('ver').textContent='v'+data.version;
 $('summary').textContent=[rows.length+' cases',unique('scenario').length+' scenarios',unique('cut').length+' execution paths',rows[0].adapter+' adapter'].join('   /   ');
 for(const [key,label] of [['scenario','All scenarios'],['policy','All policies']]){
   $(key).add(new Option(label,''));unique(key).forEach(v=>$(key).add(new Option(capitalize(v),v)));
+}
+if(racing){
+  document.querySelector('h1').textContent='Worker race report';
+  $('lease').hidden=false;
+  $('lease').add(new Option('All leases',''));
+  for(const duration of unique('lease'))$('lease').add(new Option(duration+' ticks',duration));
+  const block=document.createElement('details');
+  $('stats').before(block);
+  block.open=true;
+  make(block,'summary','Lease comparison · virtual ticks');
+  const table=make(block,'table',''), head=make(table,'tr','');
+  for(const title of ['Lease','Trials','Confirmed duplicates','Alerts only','Max latency','Overdue'])make(head,'th',title);
+  for(const [duration,s] of Object.entries(data.by_lease)){
+    const tr=make(table,'tr','');
+    for(const value of [duration,s.total,s.confirmed_duplicates,s.suspected_only,s.max_latency,s.violations.overdue])make(tr,'td',value);
+  }
+  make(block,'p','Latency runs from the first retry to the last event. Alerts only means ownership was lost with no duplicate in the ledger. Negative controls, when requested, use a two-tick lease.','info');
 }
 for(const [name,s] of Object.entries(data.by_policy)){
   const card=make($('stats'),'section','','card');
@@ -72,21 +90,37 @@ for(const [name,s] of Object.entries(data.by_policy)){
   rows.filter(r=>r.policy===name).forEach(r=>{make(strip,'span','',!r.passed?'bad':r.status==='escalated'?'human':'').title=r.scenario+' / '+r.cut+' / '+r.status});
   const bottom=make(card,'div','','row info');
   make(bottom,'span',s.violations.duplicate+' duplicate cases');make(bottom,'span',s.violations.blind_retry+' blind retries');make(bottom,'span',s.escalated+' handoffs');
+  if(racing)make(card,'p',s.owner_alerts+' owner alerts · '+s.suspected_only+' without duplicates · '+s.exposed_retries+' exposed retries','info');
+  else {
+    make(card,'p',s.correct_but_unsupported+' correct but unsupported · '+s.verification_attempts+' cases with lookups · '+s.late_resolved+' late resolutions · '+s.unresolved_overdue+' unresolved overdue out of '+s.in_doubt+' uncertain cases','info');
+    const a=s.unresolved_age;
+    if(a.count)make(card,'p','Unresolved age in ticks · p50 '+a.p50+' · p95 '+a.p95+' · oldest '+a.oldest,'info');
+  }
 }
 const labels={intent:'Intent saved',call:'Tool called',committed:'Provider committed',deduplicated:'Original receipt reused',response:'Receipt returned',crash:'Worker stopped',in_doubt:'Restarted in doubt',decision:'Decision saved',restored:'Checkpoint restored',wait:'Waited',lookup:'Provider lookup',handoff:'Sent for review',conflict:'Key conflict'};
 function select(row,tr){
   document.querySelectorAll('tbody tr').forEach(t=>t.classList.toggle('selected',t===tr));
   const panel=$('detail'); panel.replaceChildren();
   make(panel,'small',row.adapter+' / '+row.policy+' / '+row.scenario);
-  make(panel,'h2',({after_commit:'After commit, before response',before_send:'Before the first tool call',after_response:'After response, before checkpoint',after_checkpoint:'After the checkpoint',clean:'No interruption'})[row.cut]);
+  make(panel,'h2',racing?row.cut+' · lease '+row.lease+' · latency '+row.ticks+' ticks':({after_commit:'After commit, before response',before_send:'Before the first tool call',after_response:'After response, before checkpoint',after_checkpoint:'After the checkpoint',clean:'No interruption'})[row.cut]);
   const counts=make(panel,'div','','summary');
   make(counts,'span','Calls   '+row.calls);make(counts,'span','Effects   '+row.effects);make(counts,'span','Evidence   '+pretty(row.evidence||'none'));
+  if(racing){
+    make(panel,'p','Ledger · '+(row.ledger.join(', ')||'empty')+' / Saved receipt · '+(row.receipt||'none'),'info');
+    make(panel,'p',row.confirmed_duplicate?'Duplicate confirmed':row.suspected_only?'Owner alert without a duplicate':'No duplicate observed','info');
+  }
   const notes=make(panel,'div','','notes');
   row.gates.forEach(g=>make(notes,'span',pretty(g),'fail'));
   if(!row.gates.length)make(notes,'span',row.status,row.status==='escalated'?'human':'ok');
   const trace=make(panel,'ol','','trace');
   row.trace.forEach((e,i)=>{
     const li=make(trace,'li','',e.kind==='crash'?'alarm':'');
+    if(racing){
+      make(li,'small',e.actor+' +'+e.tick);
+      make(li,'span',pretty(e.kind));
+      make(li,'code',e.value||'');
+      return;
+    }
     make(li,'small',e.phase==='initial'?'Init':'T+'+e.tick);
     make(li,'span',labels[e.kind]||e.kind);
     const value=e.kind==='lookup'?(e.result||'unknown'):e.kind==='call'?(e.key===row.trace[0].key?'original key':'new key'):e.status||e.receipt||e.point||e.operation||(e.ticks?e.ticks+' tick':'');
@@ -96,11 +130,11 @@ function select(row,tr){
 function filter(){
   const body=$('cases');body.replaceChildren();$('detail').replaceChildren();
   const outcome=$('outcome').value;
-  const selected=rows.filter(r=>(!$('scenario').value||r.scenario===$('scenario').value)&&(!$('policy').value||r.policy===$('policy').value)&&(!outcome||(outcome==='human'?r.status==='escalated':r.passed===(outcome==='pass'))));
+  const selected=rows.filter(r=>(!$('lease').value||String(r.lease)===$('lease').value)&&(!$('scenario').value||r.scenario===$('scenario').value)&&(!$('policy').value||r.policy===$('policy').value)&&(!outcome||(outcome==='human'?r.status==='escalated':r.passed===(outcome==='pass'))));
   $('count').textContent='Case explorer · '+selected.length;
   selected.forEach((r,i)=>{
     const tr=make(body,'tr','');const cell=make(tr,'td','');
-    const btn=make(cell,'button',capitalize(r.scenario));make(btn,'small',pretty(r.cut));
+    const btn=make(cell,'button',capitalize(r.scenario));make(btn,'small',pretty(r.cut)+(racing?' · lease '+r.lease:''));
     make(tr,'td',r.policy);make(tr,'td',r.effects);
     make(make(tr,'td',''),'span',!r.passed?'Fail':r.status==='escalated'?'Review':'Pass',!r.passed?'fail':r.status==='escalated'?'human':'ok');
     btn.onclick=()=>select(r,tr);if(!i)select(r,tr);

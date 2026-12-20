@@ -1,6 +1,6 @@
 # AgentCrashLab
 
-**[Test Your Agent](https://xmohamedtariq.github.io/AgentCrashLab/#test)** · **[Open live playground](https://xmohamedtariq.github.io/AgentCrashLab/)** · [Recovery dashboard](https://xmohamedtariq.github.io/AgentCrashLab/#dashboard) · [Interactive docs](https://xmohamedtariq.github.io/AgentCrashLab/#docs)
+**[Test Your Agent](https://xmohamedtariq.github.io/AgentCrashLab/#test)** · **[Open live playground](https://xmohamedtariq.github.io/AgentCrashLab/)** · **[Worker races](https://xmohamedtariq.github.io/AgentCrashLab/#races)** · [Recovery dashboard](https://xmohamedtariq.github.io/AgentCrashLab/#dashboard) · [Interactive docs](https://xmohamedtariq.github.io/AgentCrashLab/#docs)
 
 ![A $42 payment commits before the crash. A new key charges twice. Reusing the key returns the first receipt.](assets/overview.svg)
 
@@ -46,6 +46,24 @@ agentcrashlab test --scenario order --policy naive
 ```
 
 The second command intentionally exits with code 1. The changed key gives the agent a new receipt for an order it has already placed.
+
+## Two workers, one order
+
+[Replay T4](https://xmohamedtariq.github.io/AgentCrashLab/#races?case=T4&strategy=both&lease=2). A worker pauses after checking its lease. The replacement sees an empty lookup. The first worker then commits just before the replacement sends its request. Both writes succeed even with fencing and a pre-send recheck. Switch to **Unique** to see the provider return the first receipt.
+
+| Orders committed | Lease | Fence | Recheck | Both | Unique |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| T1 | 2 | 1 | 1 | 1 | 1 |
+| T2 | 2 | 2 | 1 | 1 | 1 |
+| T3 | 2 | 1 | 2 | 1 | 1 |
+| T4 | 2 | 2 | 2 | 2 | 1 |
+
+```sh
+python -m agentcrashlab races --lease 2 4 8 --controls
+python -m agentcrashlab races --strategy unique --check --out reports/unique
+```
+
+Open **reports/races/report.html** for the comparison. The CLI coordinates two Python processes and checks an independent provider ledger. The site replays 164 recorded trials, including a paired T4 crash where the same ownership warning occurs with just one order. [Schedules, strategies, caveats and credits](docs/races.md).
 
 ## Same crash, two outcomes
 
@@ -113,9 +131,9 @@ assert row["ledger"] == [row["receipt"]]
 
 ## What the lab can prove
 
-The matrix covers one operation, one worker crash and one restart. The scorer separates an unsupported guess from a verified outcome, even when both name the correct receipt. Escalation leaves the real-world outcome open.
+The original recovery matrix covers one operation, one worker crash and one restart. The scorer separates an unsupported guess from a verified outcome, even when both name the correct receipt. Escalation leaves the real-world outcome open.
 
-The simulator cannot establish exactly-once execution in a real service. It models explicit provider contracts. It does not exercise network partitions, competing workers, model reasoning, provider key expiry or a framework's own persistence layer. See [failure boundaries and gates](docs/scoring.md).
+The simulator cannot establish exactly-once execution in a real service. It models explicit provider contracts. It does not exercise network partitions, unconstrained scheduling, model reasoning, provider key expiry or a framework's own persistence layer. See [failure boundaries and gates](docs/scoring.md).
 
 ## Help extend the lab
 

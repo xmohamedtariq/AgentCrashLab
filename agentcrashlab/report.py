@@ -18,7 +18,10 @@ def junit(run):
             root,
             "testcase",
             classname=row["adapter"] + "." + row["policy"],
-            name=row["scenario"] + "." + row["cut"],
+            name=row["scenario"]
+            + "."
+            + row["cut"]
+            + (f".lease-{row['lease']}" if "lease" in row else ""),
         )
         if row["gates"]:
             ET.SubElement(case, "failure", message=", ".join(row["gates"])).text = json.dumps(row)

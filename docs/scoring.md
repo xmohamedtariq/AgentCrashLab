@@ -65,3 +65,11 @@ python -m agentcrashlab test --scenario payment --cut after_response --policy gu
 ```
 
 Both commands exit 1. In the first, no charge exists. In the second, the guess is right but the process has lost its evidence. Both fail the unsupported gate.
+
+## Evidence and deadlines
+
+The single-worker summary separates correct but unsupported claims from false claims. The former counts unsupported outcomes without a false success, false failure, wrong receipt or duplicate. Both kinds can fail the broader unsupported gate. Compare guarded and guess on payment after_response, then compare guess on before_send. A lucky guess fails even with the right receipt.
+
+For uncertain cases, the summary counts trials with at least one lookup, late resolutions, late handoffs and unresolved cases past deadline. The unresolved-overdue and correct-but-unsupported rates use all IN_DOUBT cases as denominator. Decision ages and unresolved ages are reported separately using nearest-rank p50, p95 and maximum virtual ticks. Empty groups have null ages. Counts describe the observation window and exclude human review time. A lookup attempt by itself does not prove the claim.
+
+The [two-worker suite](races.md) adds a separate schema with worker identities, lease duration, ownership alerts and independent duplicate confirmation.

@@ -1,5 +1,6 @@
 import { mountAgent } from "./agent.js";
 let leaveAgent;
+import { raceLab } from "./races.js?v=0.2.0";
 import {
   scenarios,
   cuts,
@@ -483,6 +484,25 @@ function analysis() {
       "clock-3",
     ],
   ];
+  const unsupported = uncertain.filter(
+    (r) =>
+      r.gates.includes("unsupported") &&
+      !r.gates.some((g) =>
+        [
+          "false_success",
+          "false_failure",
+          "duplicate",
+          "wrong_receipt",
+        ].includes(g),
+      ),
+  );
+  const ages = uncertain
+    .filter((r) => r.status === "unresolved")
+    .map((r) => r.ticks)
+    .sort((a, b) => a - b);
+  const overdue = uncertain.filter(
+    (r) => r.gates.includes("overdue") && r.status === "unresolved",
+  );
   const bars = Object.entries(policies)
     .map(([p, label]) => {
       const group = filtered.filter((r) => r.policy === p);
@@ -500,7 +520,8 @@ function analysis() {
     .sort((a, b) => b[1] - a[1]);
   $("analysis").innerHTML =
     `<div class="stats panel">${stats.map(([a, b, c]) => `<div class="metric"><span class="symbol">${icon(c)}</span><div><small>${a}</small><strong>${b}</strong></div></div>`).join("")}</div>
- <p class="footnote">${history ? "Last 50 completed simulations on this device." : "Fixed scenarios run in your browser. These counts do not estimate production risk."} Appropriate handoffs count as passes.</p>
+ <p class="footnote">${history ? "Last 50 completed simulations on this device." : "Fixed scenarios run in your browser. These counts do not estimate production risk."} Appropriate handoffs count as passes. <a href="#races">Compare two workers ${icon("arrow-right")}</a></p>
+ <section class="panel rx-evidence"><h2>${icon("scan-line")}Decision quality</h2><p>Among ${uncertain.length} cases that entered IN_DOUBT · ${unsupported.length} correct guesses without evidence · ${overdue.length} unresolved beyond deadline · ${uncertain.filter((r) => r.trace.some((e) => e.kind === "lookup")).length} attempted lookup.</p>${ages.length ? `<p>Unresolved age in ticks · p50 ${ages[Math.ceil(ages.length * 0.5) - 1]} · p95 ${ages[Math.ceil(ages.length * 0.95) - 1]} · oldest ${ages.at(-1)}</p>` : ""}</section>
  <div class="graphs"><section class="panel"><h2>${icon("chart-column")}Cases passed by policy</h2>${bars}</section>
  <section class="panel"><h2>${icon("scan-line")}Failed checks</h2><p>Among ${uncertain.length} cases that entered IN_DOUBT. A case can fail multiple checks.</p>
  ${failed.map(([label, num]) => `<div class="failrow"><span>${label}</span><div class="track"><div style="width:${(num / uncertain.length) * 100}%"></div></div><code>${num} / ${uncertain.length}</code></div>`).join("") || "<p>No violations in this subset.</p>"}</section></div>
@@ -537,7 +558,7 @@ function docs() {
  <p><b>Order</b> · The order provider guarantees an authoritative lookup after two virtual ticks. Earlier queries cannot confirm absence.</p>
  <p><b>Message</b> · The provider exposes neither reliable lookup nor key protection. A safe handoff leaves the outcome open. No reviewer receives a real message.</p>
  <h3>Recovery policies</h3>${aboutPolicies()}
- <p>The lab models one logical action, one crash and one restart. It does not model concurrent workers or the behavior of a production provider.</p>
+ <p>The playground models a single restart. <a class="textlink" href="#races">Worker races</a> replays two real Python processes with controlled scheduling. Inspect T1–T4, compare lease durations and verify alerts against the ledger. All provider behavior is synthetic.</p>
  <a class="textlink" href="${repo}/blob/main/docs/scoring.md" target="_blank" rel="noopener">Read all ten recovery checks ${icon("arrow-up-right")}</a></section>
  <section class="panel"><h2>${icon("box")}SDK integrations</h2>
  <p>Use Python 3.11+ for all three SDKs. Each one dispatches a local tool. The lab handles the restart. No model inference is required.</p>
@@ -545,6 +566,7 @@ function docs() {
  <p>Choose an adapter with <code>--adapter fastmcp</code>, <code>--adapter langgraph</code> or <code>--adapter agents</code>.</p>
  ${codeBlock(command() + " --adapter fastmcp")}
  <a href="${repo}/blob/main/examples/my_policy.py" class="textlink" target="_blank" rel="noopener">Write a custom Python policy ${icon("arrow-up-right")}</a></section>
+ <section class="panel"><h2>${icon("network")}Worker races</h2><p>Compare a lease, a fencing token, a pre-send ownership check, both checks, provider uniqueness and deferred reconciliation. The site replays recorded trials. Run them again locally with the command below.</p>${codeBlock("python -m agentcrashlab races --lease 2 4 8 --controls")}<a href="#races" class="textlink">Inspect T4 ${icon("arrow-right")}</a></section>
  <section class="panel"><h2>${icon("history")}History and sharing</h2><p>The last 50 completed runs are stored in this browser when local storage is available. Share copies the scenario, crash point and recovery policy into a link. Export JSON includes the full local simulation trace. The dashboard can export the current filtered selection.</p></section></div>`;
 }
 function aboutPolicies() {
@@ -565,7 +587,7 @@ function go() {
   page =
     id === "report"
       ? "test"
-      : ["dashboard", "docs", "test"].includes(id)
+      : ["dashboard", "docs", "test", "races"].includes(id)
         ? id
         : "playground";
   if (page === "playground" && params) {
@@ -583,6 +605,7 @@ function go() {
     "AgentCrashLab — " +
     {
       test: id === "report" ? "Agent test report" : "Test Your Agent",
+      races: "Worker races",
       dashboard: "Recovery Dashboard",
       docs: "Documentation",
       playground: "Live Playground",
@@ -592,6 +615,8 @@ function go() {
       { root, icon, show, copy, saveJSON, codeBlock, intro },
       id === "report" ? params || "" : undefined,
     );
+  else if (page === "races")
+    raceLab({ root, intro, icon, copy, saveJSON, codeBlock, repo });
   else ({ playground, dashboard, docs })[page]();
   window.scrollTo(0, 0);
 }
@@ -623,9 +648,9 @@ const actions = {
   expand,
   explain: () => show("Recovery policies", aboutPolicies()),
   export: () =>
-    saveJSON("trace", { engine: "browser", model: "0.1.0", case: row }),
+    saveJSON("trace", { engine: "browser", model: "0.2.0", case: row }),
   download: () =>
-    saveJSON(tab, { engine: "browser", model: "0.1.0", cases: filtered }),
+    saveJSON(tab, { engine: "browser", model: "0.2.0", cases: filtered }),
   compare: () => {
     change({ policy: cfg.policy === "guarded" ? "naive" : "guarded" });
     if (matchMedia("(min-width:801px)").matches)

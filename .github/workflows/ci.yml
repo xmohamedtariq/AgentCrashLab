@@ -44,6 +44,11 @@ jobs:
           node-version: "22"
       - name: Compare all browser simulations with Python worker traces
         run: python tools/check_web.py
+      - name: Verify two-worker traces and generate race reports
+        run: |
+          python tools/export_races.py --check
+          python -m agentcrashlab races --strategy unique --check --out reports/unique
+          python -m agentcrashlab races --lease 2 4 8 --controls
       - run: python -m unittest tests.test_adapters -v
       - run: python -m build
       - run: agentcrashlab test
@@ -85,8 +90,10 @@ jobs:
           cp reports/demo/results.json comparison.json
           cp reports/test/junit.xml guarded-results.xml
           cp reports/test/badge.svg guarded-badge.svg
-          files=(dist/*.whl dist/*.tar.gz AgentCrashLab-demo.html comparison.json guarded-results.xml guarded-badge.svg)
+          cp reports/races/report.html AgentCrashLab-races.html
+          cp reports/races/results.json races.json
+          files=(AgentCrashLab-races.html races.json dist/*.whl dist/*.tar.gz AgentCrashLab-demo.html comparison.json guarded-results.xml guarded-badge.svg)
           sha256sum "${files[@]}" | sed 's|  dist/|  |' > SHA256SUMS.txt
           gh release create "v$version" "${files[@]}" SHA256SUMS.txt \
             --target "$GITHUB_SHA" --title "AgentCrashLab v$version" \
-            --notes "Open AgentCrashLab-demo.html locally for the interactive recovery comparison. To run the lab, download the wheel, run \`python -m pip install agentcrashlab-$version-py3-none-any.whl\` and then \`python -m agentcrashlab demo\`. All transactions use synthetic data. The comparison includes deliberately failing examples. The JUnit file and badge cover the guarded policy only."
+            --notes "Open AgentCrashLab-races.html for the two-worker lease experiments or AgentCrashLab-demo.html locally for the interactive recovery comparison. To run the lab, download the wheel, run \`python -m pip install agentcrashlab-$version-py3-none-any.whl\` and then \`python -m agentcrashlab demo\`. All transactions use synthetic data. The comparison includes deliberately failing examples. The JUnit file and badge cover the guarded policy only."

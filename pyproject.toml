@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agentcrashlab"
-version = "0.1.0"
+version = "0.2.0"
 description = "Crash an agent between a tool's side effect and its checkpoint. Audit what happens next."
 readme = "README.md"
 requires-python = ">=3.10"

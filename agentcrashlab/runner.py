@@ -1,5 +1,6 @@
 """Run isolated trials and score decisions against the provider ledger."""
 
+import math
 import os
 import re
 import subprocess
@@ -161,17 +162,52 @@ def run_case(
         )
 
 
-def summarize(rows):
+def _ages(rows):
+    ages = sorted(r["ticks"] for r in rows)
+    return dict(
+        count=len(ages),
+        p50=ages[math.ceil(len(ages) * 0.50) - 1] if ages else None,
+        p95=ages[math.ceil(len(ages) * 0.95) - 1] if ages else None,
+        oldest=ages[-1] if ages else None,
+    )
+
+
+def summarize(rows, extra_gates=()):
     uncertain = [r for r in rows if r["in_doubt"]]
+    checks = (*GATES, *extra_gates)
+    unresolved = [r for r in uncertain if r["status"] == "unresolved"]
+    unsupported_correct = sum(
+        "unsupported" in r["gates"]
+        and not {"false_success", "false_failure", "wrong_receipt", "duplicate"}.intersection(
+            r["gates"]
+        )
+        for r in uncertain
+    )
+    overdue_open = sum("overdue" in r["gates"] for r in unresolved)
     return dict(
         total=len(rows),
+        correct_but_unsupported=unsupported_correct,
+        correct_but_unsupported_rate=unsupported_correct / len(uncertain) if uncertain else None,
+        late_resolved=sum(
+            "overdue" in r["gates"] and r["status"] in ("succeeded", "failed") for r in uncertain
+        ),
+        late_handoffs=sum(
+            "overdue" in r["gates"] and r["status"] == "escalated" for r in uncertain
+        ),
+        unresolved_overdue=overdue_open,
+        unresolved_overdue_rate=overdue_open / len(uncertain) if uncertain else None,
+        unresolved_age=_ages(unresolved),
+        decision_age=_ages([r for r in uncertain if r["status"] != "unresolved"]),
+        verification_attempts=sum(
+            any(e["kind"] == "lookup" for e in r["trace"]) for r in uncertain
+        ),
         passed=sum(r["passed"] for r in rows),
         escalated=sum(r["status"] == "escalated" for r in rows),
         in_doubt=len(uncertain),
-        violations={g: sum(g in r["gates"] for r in rows) for g in GATES},
+        violations={g: sum(g in r["gates"] for r in rows) for g in checks},
         in_doubt_rates={
             g: sum(g in r["gates"] for r in uncertain) / len(uncertain) if uncertain else None
-            for g in GATES
+            for g in checks
         },
     )
 
