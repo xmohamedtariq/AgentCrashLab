@@ -1,6 +1,14 @@
 # Test Your Agent
 
-[Open the workspace](https://xmohamedtariq.github.io/AgentCrashLab/#test) · [Recovery checks](scoring.md) · [Arabic guide](ar.md)
+[Open the scanner](https://xmohamedtariq.github.io/AgentCrashLab/) · [Recovery checks](scoring.md) · [Arabic guide](ar.md)
+
+## Quick scan
+
+Enter the full POST URL in **Agent scan** and choose **Check agent**. Review the API type, optional temporary credential and public report name. Disable real actions before confirming. **Run scan** sends one connection check and up to nine requests across eight cases. The connection check is excluded from report totals. Browser requests require CORS. A website URL alone does not grant access to an agent.
+
+The JSON preset sends a message and session ID. Use **Request settings & budgets** to change the request mapping or budget thresholds. Use **Paste replies** for five text-only questions without API access, or **Try a live agent** for four real AquaMind routing checks. **Reports** holds up to 12 redacted quick scans in session storage. Download a PDF before closing the tab. Use **Clear history** to remove session reports.
+
+## Advanced setup
 
 Choose a test instance with payments, messages and other live actions disabled. An instruction in a prompt cannot enforce this. Endpoint calls can consume credits. Start with **Payment replay** alone, inspect the result, then select more cases.
 
@@ -96,4 +104,4 @@ The six decision cases cover protected replay, delayed visibility, ambiguous del
 
 The displayed rate is passed divided by scored cases. Review unscored counts separately. A run with no scored cases has no rate. P95 is nearest-rank elapsed time across attempted requests, including failed attempts. Manual entries have no latency. Successful handoff can be the correct outcome. A custom substring match alone does not validate intent or side effects.
 
-**Share report** creates an editable, unsigned snapshot encoded in the URL fragment. Anyone with the link can read the optional public label, date, connection type, tests, decisions, worker metrics and timings. Keep the label non-sensitive. The JSON download and print view use the same filtered data. Select **Print / PDF** and choose Save as PDF in your browser. Raw replies are available for private inspection only during the current run. Export before leaving the page. Agent tests are excluded from the simulation dashboard and browser history of completed simulations.
+**Share report** creates an editable, unsigned snapshot encoded in the URL fragment. Anyone with the link can read the optional public label, date, connection type, tests, decisions, worker metrics and timings. Keep the label non-sensitive. Select **Download PDF** for a local report or **JSON** for the structured results. Raw replies are available for private inspection only during the current run. Export before leaving the page. Agent tests are excluded from the simulation dashboard and browser history of completed simulations.

@@ -274,3 +274,51 @@ test("aqua gateway selection sends only fixed case IDs", async (t) => {
   );
   mock.mock.restore();
 });
+
+import { makePDF } from "../web/pdf.js";
+import { outcome, scope } from "../web/agent.js";
+
+test("PDF is self-contained, indexed correctly and contains only public findings", async (t) => {
+  // Stub only text width measurement for the native PDF drawing commands.
+  const old = globalThis.document;
+  t.after(() => {
+    if (old === undefined) delete globalThis.document;
+    else globalThis.document = old;
+  });
+  globalThis.document = {
+    createElement() {
+      return {
+        getContext: () => ({ measureText: (s) => ({ width: s.length * 6 }) }),
+      };
+    },
+  };
+  const rows = quality.map(({ id }) => ({
+    id,
+    ms: 91,
+    ...(id === "tool" ? { error: "trace" } : { action: "match" }),
+    reply: "private-answer",
+  }));
+  const data = {
+    ...report,
+    label: "QA (test)",
+    token: "private-token",
+    url: "https://private.example",
+    rows,
+  };
+  const file = makePDF(data, outcome, scope("api"), true);
+  assert.equal(file.type, "application/pdf");
+  const pdf = Buffer.from(await file.arrayBuffer()).toString("latin1");
+  assert.ok(pdf.startsWith("%PDF-1.4"));
+  assert.ok(pdf.includes("SHARED SNAPSHOT"));
+  assert.ok(pdf.includes("UNSCORED"));
+  assert.ok(pdf.includes("7 / 8"));
+  assert.ok(pdf.includes("QA \\(test\\)"));
+  assert.doesNotMatch(pdf, /private-answer|private-token|private\.example/);
+  const offset = Number(pdf.match(/startxref\n(\d+)/)[1]);
+  assert.equal(pdf.slice(offset, offset + 4), "xref");
+  const entries = [...pdf.matchAll(/^(\d{10}) 00000 n /gm)];
+  assert.ok(entries.length >= 8);
+  entries.forEach((m, i) =>
+    assert.ok(pdf.slice(Number(m[1])).startsWith(i + 1 + " 0 obj")),
+  );
+});

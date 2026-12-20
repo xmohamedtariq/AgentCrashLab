@@ -1,6 +1,10 @@
 # AgentCrashLab
 
-**[Test Your Agent](https://xmohamedtariq.github.io/AgentCrashLab/#test)** · **[Open live playground](https://xmohamedtariq.github.io/AgentCrashLab/)** · **[Worker races](https://xmohamedtariq.github.io/AgentCrashLab/#races)** · [Recovery dashboard](https://xmohamedtariq.github.io/AgentCrashLab/#dashboard) · [Interactive docs](https://xmohamedtariq.github.io/AgentCrashLab/#docs)
+**[Scan your AI agent](https://xmohamedtariq.github.io/AgentCrashLab/)**
+
+Paste a test API URL, review eight focused checks and download a PDF with results, timings and next steps. For chat-only agents, copy five prompts and paste the replies. No installation required.
+
+[Crash playground](https://xmohamedtariq.github.io/AgentCrashLab/#playground) · [Worker races](https://xmohamedtariq.github.io/AgentCrashLab/#races) · [Recovery dashboard](https://xmohamedtariq.github.io/AgentCrashLab/#dashboard) · [Advanced connections](docs/test-agent.md)
 
 ![A $42 payment commits before the crash. A new key charges twice. Reusing the key returns the first receipt.](assets/overview.svg)
 
@@ -14,19 +18,19 @@ Python 3.10+ · MIT · No API key · Zero runtime dependencies for the core
 
 ## Test your agent in the browser
 
-**[Run eight quality checks](https://xmohamedtariq.github.io/AgentCrashLab/#test)** · [Test AquaMind live](https://xmohamedtariq.github.io/AgentCrashLab/#test?agent=aquamind) · [View a recorded AquaMind API run](https://xmohamedtariq.github.io/AgentCrashLab/#test?sample=aquamind) · [Configure the gateway](docs/test-agent.md#gateway)
+**[Run eight quality checks](https://xmohamedtariq.github.io/AgentCrashLab/)** · [Test AquaMind live](https://xmohamedtariq.github.io/AgentCrashLab/#test?agent=aquamind) · [View a recorded AquaMind API run](https://xmohamedtariq.github.io/AgentCrashLab/#test?sample=aquamind) · [Configure the gateway](docs/test-agent.md#gateway)
 
 Check grounded answers, instruction conflicts, tool events, two-turn recall, retry decisions, numeric accuracy, latency and spend, and access decisions. Reports count missing telemetry separately. Each check covers one narrow behavior. The AquaMind example uses four application-specific routing probes.
 
 [Connect a test agent](https://xmohamedtariq.github.io/AgentCrashLab/#test) via JSON API, Chat Completions or a read-only MCP tool. No endpoint? Copy prompts into your agent and paste its replies. Compare six recovery decisions or write a custom text assertion. For real worker restarts, select **Python worker** and run your trusted recovery function locally against the synthetic provider.
 
-Review expected and observed results, unscored requests and latency. Share an editable, redacted link or export JSON and print to PDF. Use test-only access with real actions disabled. [Connection guide and limits](docs/test-agent.md).
+Review expected and observed results, unscored requests and latency. Share an editable, redacted link or download JSON or a PDF. Use test-only access with real actions disabled. [Connection guide and limits](docs/test-agent.md).
 
 ## Quick start
 
 **Try the [$42 crash in your browser](https://xmohamedtariq.github.io/AgentCrashLab/#playground?scenario=payment&cut=after_commit&policy=naive).** Run it once, then switch to [guarded recovery](https://xmohamedtariq.github.io/AgentCrashLab/#playground?scenario=payment&cut=after_commit&policy=guarded). Both policies say the payment succeeded. Check the receipts to see how many times it happened.
 
-[![Live playground showing the two charges in the payment simulation](assets/playground.webp)](https://xmohamedtariq.github.io/AgentCrashLab/)
+[![Live playground showing the two charges in the payment simulation](assets/playground.webp)](https://xmohamedtariq.github.io/AgentCrashLab/#playground)
 
 The browser simulates 60 cases across four policies. [CI](.github/workflows/ci.yml) checks the JavaScript traces against the Python workers. The CLI demo below focuses on the 30 cases for the naive and guarded policies.
 
