@@ -1,4 +1,5 @@
-import { mountAgent } from "./agent.js?v=4";
+import { studio } from "./studio.js?v=1";
+import { mountAgent } from "./agent.js?v=5";
 let leaveAgent;
 import { raceLab } from "./races.js?v=0.2.0";
 import {
@@ -550,7 +551,7 @@ function docs() {
       "Reproduce a browser case in a real Python worker.",
       btn("new", "flask-conical", "Open playground", "primary"),
     ) +
-    `<div class="guide"><section class="panel"><h2>${icon("bot")}Test Your Agent</h2><p>Choose Agent quality for eight focused checks or Recovery decisions for six retry scenarios. Use Test connection to check the response before running the suite. Connect an agent API, Chat Completions endpoint or read-only MCP tool. Use Paste replies for a chat-only agent. For a process crash and ledger checks, run your trusted recovery function with Python worker.</p><p>Shared links contain redacted, editable results. No agent tests are written to playground history.</p><a class="textlink" href="#test">Set up your test →</a><p><a class="textlink" href="#test?agent=aquamind">Try AquaMind live →</a></p><p><a class="textlink" href="#test?sample=aquamind">Inspect the recorded AquaMind results →</a></p></section><section class="panel"><h2>${icon("terminal")}Quick start</h2>${installPanel()}</section>
+    `<div class="guide"><section class="panel"><h2>${icon("bot")}Agent scan</h2><p>Start with your full API URL. Confirm the connection details and run the scan. Browser calls need POST and OPTIONS access for this site. For a chat page use Paste replies. In Reports, open any check to review the evidence or download the PDF.</p><p><a class="textlink" href="#scan">Start a scan →</a></p><h3>Advanced setup</h3><p>Choose Agent quality for eight focused checks or Recovery decisions for six retry scenarios. Use Test connection to check the response before running the suite. Connect an agent API, Chat Completions endpoint or read-only MCP tool. Use Paste replies for a chat-only agent. For a process crash and ledger checks, run your trusted recovery function with Python worker.</p><p>Shared links contain redacted, editable results. Agent scan keeps up to 12 redacted reports in the current tab, separate from playground history.</p><a class="textlink" href="#test">Set up your test →</a><p><a class="textlink" href="#test?agent=aquamind">Try AquaMind live →</a></p><p><a class="textlink" href="#test?sample=aquamind">Inspect the recorded AquaMind results →</a></p></section><section class="panel"><h2>${icon("terminal")}Quick start</h2>${installPanel()}</section>
  <section class="panel"><h2>${icon("layers")}How the simulator works</h2>
  <p>The browser calculates a deterministic trace in JavaScript. The Python CLI stops a worker process and starts a new one. The provider stores its receipts in a separate SQLite ledger. Both use synthetic operations.</p>
  <p>In the browser, select a crash point and a recovery policy. The preview shows the full outcome. Press Run simulation to watch the individual events. Click a numbered stage to change the interruption point. Use the playback controls to pause or skip to the end.</p>
@@ -587,9 +588,20 @@ function go() {
   page =
     id === "report"
       ? "test"
-      : ["dashboard", "docs", "test", "races"].includes(id)
+      : [
+            "dashboard",
+            "docs",
+            "test",
+            "races",
+            "playground",
+            "reports",
+            "audit",
+          ].includes(id)
         ? id
-        : "playground";
+        : "scan";
+  const inStudio = ["scan", "reports", "audit"].includes(page);
+  document.body.classList.toggle("studio", inStudio);
+  root.classList.toggle("st", inStudio);
   if (page === "playground" && params) {
     const next = Object.fromEntries(new URLSearchParams(params));
     if (valid(next)) cfg = cfgOf(next);
@@ -597,20 +609,34 @@ function go() {
   document
     .querySelectorAll("[data-page]")
     .forEach((a) =>
-      a.dataset.page === page
+      a.dataset.page === (page === "audit" ? "reports" : page)
         ? a.setAttribute("aria-current", "page")
         : a.removeAttribute("aria-current"),
     );
   document.title =
     "AgentCrashLab — " +
     {
+      scan: "AI Agent Scanner",
+      reports: "Reports",
+      audit: "Agent report",
       test: id === "report" ? "Agent test report" : "Test Your Agent",
       races: "Worker races",
       dashboard: "Recovery Dashboard",
       docs: "Documentation",
       playground: "Live Playground",
     }[page];
-  if (page === "test")
+  if (inStudio)
+    leaveAgent = studio({
+      root,
+      icon,
+      show,
+      copy,
+      saveJSON,
+      toast,
+      page,
+      params,
+    });
+  else if (page === "test")
     leaveAgent = mountAgent(
       { root, icon, show, copy, saveJSON, codeBlock, intro },
       id === "report" ? params || "" : undefined,

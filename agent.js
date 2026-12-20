@@ -51,7 +51,7 @@ const info = {
 const playbook = `git clone https://github.com/xmohamedtariq/AgentCrashLab.git
 cd AgentCrashLab
 python tools/agent_runner.py --policy examples.my_policy:recover`;
-const scope = (mode) =>
+export const scope = (mode) =>
   mode === "aqua"
     ? "AquaMind API · preset routing checks · no production actions"
     : mode === "python"
@@ -69,7 +69,7 @@ const heading = (r) =>
       : r.flags
         ? "Worker audit"
         : "Recovery decision";
-function outcome(r) {
+export function outcome(r) {
   const t = definition(r.id);
   if (t.quality && (!r.error || reasons[r.error])) return qualityDetail(t, r);
 
@@ -118,7 +118,7 @@ export function mountAgent(ui, encoded) {
   const rowIcon = (test) =>
     `<span class="ac-icon">${icon(test.icon || scenarios[test.scenario]?.icon || "terminal")}</span>`;
   const reportControls = () =>
-    `<div class="actions ac-controls">${button("ac-json", "JSON", "file-json")}${button("ac-print", "Print / PDF", "download")}${button("ac-share", "Share report", "share-2", "ink")}</div>`;
+    `<div class="actions ac-controls">${button("ac-json", "JSON", "file-json")}${button("ac-print", "Download PDF", "download")}${button("ac-share", "Share report", "share-2", "ink")}</div>`;
   function bindReport(container, report, shared = false) {
     const data = sanitize(report);
     $("ac-json").onclick = () =>
@@ -133,7 +133,14 @@ export function mountAgent(ui, encoded) {
           ...outcome(r),
         })),
       });
-    $("ac-print").onclick = () => window.print();
+    $("ac-print").onclick = async () => {
+      try {
+        const { downloadPDF } = await import("./pdf.js?v=1");
+        downloadPDF(data, outcome, scope(data.mode), shared);
+      } catch {
+        window.print();
+      }
+    };
     $("ac-share").onclick = () => {
       const url = site + "#report?" + pack(data);
       show(

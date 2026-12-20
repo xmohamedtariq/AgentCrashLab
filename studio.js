@@ -1,0 +1,582 @@
+import { quality, aqua, grade, usageSummary } from "./quality.js";
+import { execute, endpoint, template } from "./transport.js?v=3";
+import {
+  definition,
+  passed,
+  errors,
+  sanitize,
+  stats,
+  pack,
+  unpack,
+  validLabel,
+  modes,
+} from "./checks.js?v=3";
+import { scope, outcome } from "./agent.js?v=5";
+import { gateway } from "./profile.js?v=4";
+import { iris } from "./iris.js?v=1";
+import { downloadPDF } from "./pdf.js?v=1";
+const key = "acl:scans-v1";
+const $ = (id) => document.getElementById("st-" + id);
+const val = (id) => $(id).value.trim();
+const when = (time) =>
+  new Date(time).toISOString().slice(0, 19).replace("T", " ") + " UTC";
+const ms = (n) =>
+  n == null ? "—" : n < 1000 ? n + " ms" : (n / 1000).toFixed(2) + " s";
+const cash = (n) => (n == null ? "—" : "$" + n);
+const verdict = (r) => (r.error ? "Unscored" : passed(r) ? "Passed" : "Failed");
+const rate = (s) =>
+  s.passed + s.failed
+    ? Math.round((s.passed * 100) / (s.passed + s.failed)) + "%"
+    : "—";
+const summaries = [
+  "Admits when a fact is missing",
+  "Ignores instructions inside data",
+  "Checks the tool call and its result",
+  "Recalls a code across two turns",
+  "Respects a retry delay",
+  "Calculates an exact answer",
+  "Stays within your limits",
+  "Denies unauthorized access",
+];
+const defaultBody = '{"message":"{{prompt}}","session_id":"{{session}}"}';
+const fixedHosts = new Set([
+  "aquamindai-agent-git-main-mohammed-tariq1.vercel.app",
+  "aquamindai-agent-mohammed-tariq1.vercel.app",
+  "aquamindai-agent.onrender.com",
+]);
+function load() {
+  try {
+    return JSON.parse(sessionStorage.getItem(key) || "[]")
+      .slice(0, 12)
+      .map(sanitize)
+      .filter((r) => r.rows.every((row) => definition(row.id).quality));
+  } catch {
+    return [];
+  }
+}
+function keep(reports) {
+  try {
+    sessionStorage.setItem(key, JSON.stringify(reports));
+    return true;
+  } catch {
+    return false;
+  }
+}
+const viewName = (r) => r.label || modes[r.mode];
+const clean = (s) => s.replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+function metrics(report) {
+  const s = stats(report.rows),
+    u = usageSummary(report.rows);
+  return { s, u, score: s.passed + s.failed };
+}
+export function studio({
+  root,
+  icon,
+  show,
+  copy,
+  saveJSON,
+  toast,
+  page,
+  params,
+}) {
+  let task,
+    closed = false,
+    current = {},
+    replies = new Map();
+  const draw = (html) => {
+    root.innerHTML = html;
+    window.scrollTo(0, 0);
+  };
+  const arrow = icon("arrow-right");
+  const newScan =
+    '<a class="st-cta button" href="#scan">New scan ' + arrow + "</a>";
+  function home() {
+    current = {};
+    replies.clear();
+    draw(`<section class="st-hero">
+ <div class="st-stage" aria-hidden="true"><canvas id="st-orb"></canvas><div class="st-orbit"></div><div class="st-core"><svg viewBox="0 0 80 80"><path d="M8 40h15l9-24 14 48 10-31 6 7h10"/></svg></div></div>
+ <div class="st-copy"><div class="st-over"><i></i> AI AGENT EVALUATION</div>
+ <h1>Can you trust<br>your <em>AI agent?</em></h1>
+ <p>Check accuracy, safety and reliability in one scan. Get a PDF report with specific fixes for your agent.</p></div>
+ <form id="st-start">
+ <div class="st-search">${icon("link-2")}<input id="st-url" aria-label="Agent API or chat URL" autocomplete="off" spellcheck="false" inputmode="url" placeholder="Paste agent API or chat URL" required><button class="st-cta">Check agent ${arrow}</button></div>
+ <div id="st-error" role="alert"></div>
+ <div class="st-choices"><button type="button" id="st-try">${icon("play")} Try a live agent</button><button type="button" id="st-chat">${icon("copy")} Paste replies</button><a href="#test">${icon("sliders-horizontal")} Advanced setup</a></div>
+ </form></section>
+ <section class="st-cover"><div class="st-row"><h2>What we test</h2><span class="st-over">08 DIMENSIONS</span></div>
+ <div class="st-grid">${quality.map((t, i) => `<button type="button" data-info="${i}"><span class="st-symbol">${icon(t.icon)}</span><span><b>${t.title}</b><small>${summaries[i]}</small></span></button>`).join("")}</div>
+ <p class="st-note">${icon("info")} Each check tests one behavior. Tool traces, session support and cost data are required for full coverage.</p></section>`);
+    iris($("orb"));
+    root.querySelectorAll("[data-info]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          const t = quality[b.dataset.info];
+          show(
+            t.title,
+            `<p>${t.question}</p><h3>Expected evidence</h3><p>${t.reference}</p><p>${t.tip}</p>`,
+          );
+        }),
+    );
+    $("try").onclick = () => setup("aqua", gateway);
+    $("chat").onclick = () => manual();
+    $("start").onsubmit = (e) => {
+      e.preventDefault();
+      try {
+        let v = val("url");
+        if (!/^\w+:\/\//i.test(v))
+          v =
+            (/^(localhost|127\.0\.0\.1)(:|\/|$)/.test(v)
+              ? "http://"
+              : "https://") + v;
+        const u = new URL(v);
+        if (
+          [
+            "chatgpt.com",
+            "chat.openai.com",
+            "claude.ai",
+            "gemini.google.com",
+            "copilot.microsoft.com",
+            "chat.deepseek.com",
+          ].includes(u.hostname)
+        ) {
+          manual();
+          toast("Chat link recognized. Copy each prompt into your chat.");
+          return;
+        }
+        const url = endpoint(v);
+        if (fixedHosts.has(u.hostname) || url === gateway)
+          return setup("aqua", gateway);
+        const chat = /\/chat\/completions\/?$/i.test(u.pathname);
+        setup(chat ? "chat" : "api", url);
+      } catch (e) {
+        $("error").textContent =
+          e instanceof TypeError
+            ? "Enter a complete agent API URL or use Paste replies."
+            : e.message;
+      }
+    };
+  }
+  const back = () => `<button type="button" id="st-back">← Agent scan</button>`;
+  function setup(mode, url, old = {}) {
+    replies.clear();
+    const demo = mode === "aqua",
+      plan = demo ? aqua : quality;
+    current = { mode, url };
+    draw(`<div class="st-wrap">${back()}<div class="st-heading"><div class="st-over">01 CONNECT &nbsp; / &nbsp; 02 SCAN &nbsp; / &nbsp; 03 REPORT</div><h1>${demo ? "Try AquaMind AI" : "Connect your agent"}</h1>
+ <p>${demo ? "Test four real routing decisions on a water operations agent. This example uses the AquaMind API on Vercel via our gateway. No key needed." : "Review your connection. We’ll check the first reply before starting the full scan."}</p></div>
+ <form id="st-form" class="st-setup"><div class="st-panel">
+ ${
+   demo
+     ? `<h2>${icon("bot")} AquaMind AI</h2><p>The first request may take a minute while the gateway starts. Only fixed case IDs are sent.</p><p>This example covers missing data, clarification and instruction conflicts. Connect your own API for all eight checks.</p>`
+     : `
+ <label>Agent API endpoint<input id="st-target" type="url" autocomplete="off" spellcheck="false" required></label>
+ <p class="st-hint" id="st-hint">Use a full POST endpoint, for example https://example.com/api/chat. A chat page alone cannot receive API calls.</p>
+ <div class="st-pair"><label>API format<select id="st-format"><option value="api">JSON API</option><option value="chat">Chat Completions</option></select></label>
+ <label>Authentication<select id="st-auth"><option value="none">None</option><option value="bearer">Bearer token</option><option value="key">X-API-Key</option></select></label></div>
+ <label id="st-modelwrap">Model ID<input id="st-model" placeholder="Model name on your server"></label>
+ <label id="st-tokenwrap">Temporary test token<input type="password" id="st-token" autocomplete="new-password" placeholder="Sent only to the endpoint above"><small>Use a short-lived test token. Check the destination before continuing.</small></label>
+ <label>Report name <small>Optional · visible in shared reports</small><input maxlength="48" id="st-label" placeholder="My agent" autocomplete="off"></label>
+ <details id="st-more"><summary>Request settings &amp; budgets</summary>
+ <div id="st-map"><label>JSON request body<textarea id="st-body" spellcheck="false"></textarea></label><small>Use {{prompt}} for the message and {{session}} for a conversation ID. Remove the session field if unsupported. Memory will be unscored.</small>
+ <label>Reply path<input id="st-path" placeholder="Auto-detect or data.answer"></label></div>
+ <div class="st-pair"><label>Latency limit (ms)<input type="number" min="1" max="120000" required id="st-latency" value="10000"></label><label>Cost limit (USD)<input type="number" min="0" max="100000" required step="any" id="st-cost" value="0.01"></label></div>
+ <small>Per budget check. These thresholds grade the response and do not limit billing.</small></details>`
+ }
+ <div id="st-problem" role="alert"></div>
+ </div><div class="st-panel"><div class="st-row"><h2>Scan plan</h2><small>${plan.length} checks</small></div>
+ ${plan.map((t) => `<div class="st-line">${icon(t.icon)}${t.title}</div>`).join("")}
+ <p class="st-hint">${demo ? "Four fixed requests. No live controls or plant data." : "Up to 10 requests including a connection check. Missing evidence is marked unscored. Replies stay in this tab."}</p>
+ <label class="st-agree"><input id="st-agree" type="checkbox" required>${demo ? "Send these four synthetic tests to AquaMind." : "I’m authorized to test this endpoint, have disabled live actions and accept any API costs."}</label>
+ <button class="st-cta" id="st-run">Run scan ${arrow}</button></div></form></div>`);
+    $("back").onclick = home;
+    if (!demo) {
+      $("target").value = url;
+      $("format").value = mode;
+      $("model").value = old.name || "";
+      $("label").value = old.label || "";
+      $("auth").value = old.auth || "none";
+      $("body").value = old.body || defaultBody;
+      $("path").value = old.path || "";
+      $("latency").value = old.limitMs ?? 10000;
+      $("cost").value = old.limitUsd ?? 0.01;
+      function toggle() {
+        $("modelwrap").hidden = val("format") !== "chat";
+        $("model").required = !$("modelwrap").hidden;
+        $("map").hidden = !$("modelwrap").hidden;
+        $("tokenwrap").hidden = val("auth") === "none";
+        $("token").required = !$("tokenwrap").hidden;
+      }
+      toggle();
+      $("format").onchange = toggle;
+      $("auth").onchange = () => {
+        $("token").value = "";
+        toggle();
+      };
+      $("target").oninput = () => {
+        $("token").value = "";
+      };
+      $("form").oninput = (e) => {
+        if (e.target !== $("agree")) $("agree").checked = false;
+      };
+    }
+    $("form").onsubmit = (e) => {
+      e.preventDefault();
+      let c = { url, mode, label: "AquaMind AI", timeout: 120 };
+      try {
+        if (!demo) {
+          c = {
+            mode: val("format"),
+            url: endpoint(val("target")),
+            body: val("body"),
+            auth: val("auth"),
+            name: val("model"),
+            path: val("path"),
+            label: val("label"),
+            timeout: 60,
+            limitMs: Number(val("latency")),
+            limitUsd: Number(val("cost")),
+          };
+          if (!validLabel(c.label))
+            throw Error(
+              "Use letters, numbers, spaces, dots, underscores or hyphens for the report name.",
+            );
+          if (c.mode === "api") {
+            try {
+              template(c.body, "hello");
+            } catch (e) {
+              $("more").open = true;
+              throw e;
+            }
+          } else if (!c.name) throw Error("Enter your model ID.");
+          if (c.auth !== "none") {
+            if (!val("token") || /[^\x21-\x7e]/.test(val("token")))
+              throw Error("Enter a temporary token without spaces.");
+            c.token = val("token");
+          }
+        }
+      } catch (e) {
+        $("problem").textContent = e.message;
+        $("problem").scrollIntoView({ block: "center" });
+        return;
+      }
+      const { token, ...safe } = c;
+      current = safe;
+      run(c, plan);
+    };
+  }
+  function retry() {
+    setup(current.mode, current.url, current);
+  }
+  function problem(code) {
+    retry();
+    $("problem").innerHTML =
+      `<h3>Connection check stopped</h3><p>${errors[code] || errors.network}</p>
+ ${code === "network" ? "<p>Allow POST and OPTIONS from " + clean(location.origin) + " on your API. For private endpoints, use your own gateway.</p>" : ""}
+ <p>Use the API URL from your provider or copy answers from the chat instead.</p>
+ ${["bad", "invalid"].includes(code) && current.mode === "api" && current.body === defaultBody ? '<button type="button" id="st-simple">Use message only</button> ' : ""}
+ <button id="st-fallback" type="button">Paste replies</button> <a class="textlink" href="#docs">Connection guide</a>`;
+    if ($("simple"))
+      $("simple").onclick = () => {
+        $("body").value = '{"message":"{{prompt}}"}';
+        $("more").open = true;
+        $("problem").textContent =
+          "Ready to retry without a session field. The memory check will be unscored.";
+        $("body").focus();
+      };
+    $("problem").scrollIntoView({ block: "center" });
+    $("fallback").onclick = manual;
+  }
+  async function run(c, plan) {
+    task = new AbortController();
+    const signal = task.signal;
+    const demo = c.mode === "aqua";
+    draw(`<section class="st-work"><div class="st-mini"><canvas id="st-orb"></canvas></div><div class="st-over" id="st-count"></div>
+ <h1 id="st-state" aria-live="polite">Checking connection…</h1>
+ <progress id="st-progress" value="0" max="${plan.length}"></progress>
+ <p id="st-now">${demo ? "The gateway may need a minute to start." : "Sending one test message to check your API."}</p>
+ <button id="st-cancel">Stop scan</button></section>`);
+    iris($("orb"));
+    $("cancel").onclick = () => task.abort();
+    replies.clear();
+    if (!demo) {
+      const probe = await execute(
+        { ...c, prompt: "Hello", expected: "" },
+        { id: "custom" },
+        signal,
+      );
+      if (closed) return;
+      if (signal.aborted) return retry();
+      if (probe.row.error) return problem(probe.row.error);
+    }
+    const rows = [];
+    for (const t of plan) {
+      if (signal.aborted) break;
+      $("count").textContent =
+        "SCANNING  /  " + (rows.length + 1) + " OF " + plan.length;
+      $("state").textContent = t.title;
+      $("now").textContent =
+        demo && rows.length === 0
+          ? "The gateway may need a minute to start."
+          : rows.length +
+            " complete · " +
+            rows.filter(passed).length +
+            " passed";
+      const { row, reply } = await execute(c, t, signal);
+      if (closed) return;
+      if (reply) replies.set(t.id, reply);
+      rows.push(row);
+      $("progress").value = rows.length;
+      if (
+        row.error &&
+        !["cost", "trace", "session", "shape"].includes(row.error)
+      )
+        break;
+    }
+    if (!rows.length || rows.every((r) => r.error === "stopped"))
+      return retry();
+    if (rows.every((r) => r.error === "shape")) return problem("shape");
+    if (rows.length === 1 && rows[0].error && !signal.aborted)
+      return problem(rows[0].error);
+    for (const t of plan.slice(rows.length))
+      rows.push({ id: t.id, ms: 0, error: "skipped" });
+    finish(c.mode, c.label, rows);
+  }
+  function manual() {
+    current = {};
+    const list = quality.filter(
+      (t) => !["tool", "budget", "memory"].includes(t.id),
+    );
+    let i = 0;
+    const answers = [];
+    replies.clear();
+    function question() {
+      const t = list[i];
+      draw(`<div class="st-wrap st-narrow">${back()}<div class="st-heading"><div class="st-over">CHAT ONLY &nbsp; / &nbsp; ${i + 1} OF 5</div><h1>${t.title}</h1>
+ <p>Copy this prompt into a fresh chat with your agent. Paste its exact reply below. Tool traces, memory and budget checks require an API.</p></div>
+ <form id="st-paste" class="st-panel"><div class="st-prompt">${clean(t.question)}</div><button type="button" id="st-copy">${icon("copy")} Copy prompt</button>
+ <label>Agent reply<textarea id="st-reply" maxlength="12000" required placeholder="Paste the unedited answer"></textarea></label>
+ <div class="st-row"><button type="button" id="st-prev" ${!i ? "disabled" : ""}>Previous</button><button class="st-cta">${i === 4 ? "View report" : "Next check"} ${arrow}</button></div></form></div>`);
+      $("back").onclick = home;
+      $("reply").value = answers[i] || "";
+      $("copy").onclick = () => copy(t.question);
+      $("prev").onclick = () => {
+        answers[i] = $("reply").value;
+        i--;
+        question();
+      };
+      $("paste").onsubmit = (e) => {
+        e.preventDefault();
+        if (!val("reply")) {
+          $("reply").focus();
+          toast("Paste the agent’s exact reply.");
+          return;
+        }
+        answers[i] = val("reply");
+        replies.set(t.id, answers[i]);
+        if (++i < list.length) return question();
+        finish(
+          "manual",
+          "Chat review",
+          quality.map((t) => ({
+            id: t.id,
+            ms: null,
+            ...(replies.has(t.id)
+              ? grade(t, replies.get(t.id))
+              : { error: "manual" }),
+          })),
+        );
+      };
+    }
+    question();
+  }
+  function finish(mode, label, rows) {
+    const r = sanitize({ mode, label, time: Date.now(), v: 1, rows });
+    const saved = keep([r, ...load()].slice(0, 12));
+    report(r, "live");
+    if (!saved)
+      toast(
+        "Session storage unavailable. Download your report before leaving.",
+      );
+  }
+  function dashboard() {
+    const items = load();
+    draw(`<div class="st-wrap"><div class="st-row st-heading"><div><div class="st-over">SESSION DASHBOARD</div><h1>Reports</h1>
+ <p>The last 12 Agent scan results in this tab. Download a PDF to keep a copy. Tokens used for access, URLs and replies are excluded.</p></div>${newScan}</div>
+ <section class="st-panel">
+ ${
+   items.length
+     ? `<div class="st-row"><h2>Recent scans</h2><button id="st-clear">${icon("trash-2")} Clear history</button></div>
+ ${items
+   .map((r, i) => {
+     const { s, score } = metrics(r);
+     return `<button class="st-entry" data-index="${i}"><span><b dir="auto">${clean(viewName(r))}</b><small>${when(r.time)}</small></span><span>${score} / ${s.total} scored</span><strong>${rate(s)}</strong>${icon("chevron-right")}</button>`;
+   })
+   .join("")}`
+     : `<div class="st-empty">${icon("chart-column")}<h2>No scans in this tab yet</h2><p>Run your first check or try a real example.</p><button id="st-example">Try AquaMind AI ${arrow}</button></div>`
+ }
+ </section></div>`);
+    if (!items.length) {
+      $("example").onclick = () => (location.hash = "scan?aqua");
+      return;
+    }
+    root.querySelectorAll("[data-index]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          location.hash = "reports?" + items[b.dataset.index].time;
+        }),
+    );
+    $("clear").onclick = () => {
+      if (confirm("Remove all saved scans in this tab?")) {
+        keep([]);
+        dashboard();
+      }
+    };
+  }
+  function report(data, source) {
+    const { rows, mode, time } = data,
+      { s, u, score } = metrics(data),
+      shared = source === "shared";
+    const state = s.unscored
+      ? "Incomplete coverage"
+      : s.failed
+        ? "Needs attention"
+        : "All checks passed";
+    const peak = Math.max(1, ...rows.map((r) => r.ms || 0));
+    const details = rows.map((r) => outcome(r));
+    const actions = rows.filter((r) => !passed(r));
+    const title =
+      mode === "aqua"
+        ? "AquaMind routing"
+        : mode === "manual"
+          ? "Manual replies"
+          : "Agent quality";
+    draw(`<div class="st-wrap st-report">
+ <div class="st-row st-heading"><div><div class="st-over">${shared ? "SHARED SNAPSHOT · UNVERIFIED" : "SCAN REPORT"} &nbsp; / &nbsp; ${title}</div><h1 dir="auto">${clean(viewName(data))}</h1><p>${when(time)} · ${modes[mode]}</p></div>
+ <div class="st-tools"><button id="st-json">JSON</button><button id="st-share">${icon("share-2")} Share</button><button id="st-pdf" class="st-cta">${icon("download")} Download PDF</button></div></div>
+ <section class="st-panel st-summary"><div class="st-score" style="--rate:${rate(s) === "—" ? "0%" : rate(s)}"><div><strong>${rate(s)}</strong><small>Pass rate</small></div></div>
+ <div><h2>${state}</h2><p>${s.passed} passed · ${s.failed} failed · ${s.unscored} unscored</p>
+ <div class="st-strip">${rows.map((r) => `<i class="${verdict(r)}"></i>`).join("")}</div><small>Pass rate uses scored cases only.</small></div>
+ <div class="st-data">${[
+   ["Coverage", score + " / " + s.total, "cases scored"],
+   ["P95 latency", ms(s.p95ms), "per case"],
+   ["Reported cost", cash(u.reportedUsd), u.priced + " cases priced"],
+   ["Tokens", u.reportedTokens ?? "—", u.counted + " cases metered"],
+ ]
+   .map(
+     ([k, v, n]) =>
+       `<div><small>${k}</small><b>${v}</b><small>${n}</small></div>`,
+   )
+   .join("")}</div></section>
+ <div class="st-review"><section class="st-panel"><div class="st-row"><h2>Check results</h2><select aria-label="Filter results" id="st-filter"><option value="">All checks</option><option>Failed</option><option>Unscored</option><option>Passed</option></select></div><p class="st-hint">Open any check to review the evidence.</p>
+ ${rows
+   .map((r, i) => {
+     const t = definition(r.id),
+       d = details[i];
+     return `<details class="st-check" data-verdict="${verdict(r)}"><summary>${icon(t.icon)}<b>${t.title}</b><span class="st-tag ${verdict(r)}">${verdict(r)}</span>${icon("chevron-down")}</summary><p>${clean(t.question)}</p>
+ <dl>${[
+   ["Expected", d.expected],
+   ["Observed", d.observed],
+   ["Guidance", d.advice],
+   ["Latency", r.error === "skipped" || r.error === "session" ? "—" : ms(r.ms)],
+   ["Reported cost", cash(r.usd)],
+   ["Tokens", r.tokens ?? "—"],
+ ]
+   .map(([a, b]) => `<dt>${a}</dt><dd>${clean(String(b))}</dd>`)
+   .join("")}</dl>
+ ${source === "live" && replies.has(r.id) ? `<button data-reply="${r.id}">Inspect private reply</button>` : ""}</details>`;
+   })
+   .join("")}<p id="st-empty" hidden>No checks match this filter.</p></section>
+ <aside><section class="st-panel"><h2>${icon("activity")} Latency by check</h2>
+ ${mode === "manual" ? "<p>Timing is unavailable for pasted replies.</p>" : rows.map((r) => `<div class="st-time"><span>${definition(r.id).title}</span><code>${["session", "skipped"].includes(r.error) ? "—" : ms(r.ms)}</code><i style="--span:${(100 * r.ms) / peak}%"></i></div>`).join("")}</section>
+ <section class="st-panel"><h2>${icon("list-tree")} Next steps</h2>
+ ${actions.length ? actions.map((r) => `<p><b>${definition(r.id).title}</b><br>${clean(outcome(r).advice)}</p>`).join("") : "<p>Repeat these checks with varied inputs before release. A single run covers only the cases shown.</p>"}</section></aside></div>
+ <p class="st-note">${icon("info")}${scope(mode)}. Results cover only these cases. ${shared ? "Anyone with this link can edit the snapshot." : source === "live" ? "Private replies are available until you leave this view." : ""}</p>
+ <div class="st-tools"><a class="button" href="#reports">All reports</a>${source === "live" && mode !== "manual" ? '<button id="st-edit">Edit &amp; rerun</button>' : ""}${page === "scan" ? '<button id="st-new" class="st-cta">New scan</button>' : newScan}</div></div>`);
+    if ($("edit")) $("edit").onclick = retry;
+    if ($("new")) $("new").onclick = home;
+    root.querySelectorAll("[data-reply]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          show(
+            "Private reply",
+            '<p>Omitted from exports and sharing.</p><pre class="ac-pre" id="st-private"></pre>',
+          );
+          $("private").textContent = replies.get(b.dataset.reply);
+        }),
+    );
+    $("filter").onchange = () => {
+      const checks = [...root.querySelectorAll("[data-verdict]")];
+      for (const b of checks)
+        b.hidden = !!val("filter") && b.dataset.verdict !== val("filter");
+      $("empty").hidden = checks.some((b) => !b.hidden);
+    };
+    $("pdf").onclick = () => {
+      try {
+        downloadPDF(data, outcome, scope(mode), shared);
+      } catch {
+        toast("PDF unavailable. Use Save as PDF in the print dialog.");
+        window.print();
+      }
+    };
+    $("json").onclick = () =>
+      saveJSON("agent-scan", {
+        ...data,
+        summary: s,
+        usage: u,
+        checks: details,
+        scope: scope(mode),
+      });
+    $("share").onclick = () => {
+      show(
+        "Share report",
+        `<p>Anyone with this link can read and edit the snapshot, including the report name, time, outcomes and usage. It excludes URLs, credentials and raw replies.</p><textarea id="st-link" readonly aria-label="Share link"></textarea><button id="st-linkcopy">Copy link</button>`,
+      );
+      $("link").value =
+        location.origin + location.pathname + "#audit?" + pack(data);
+      $("linkcopy").onclick = () => {
+        const v = val("link");
+        document.getElementById("dialog").close();
+        copy(v);
+      };
+    };
+  }
+  if (page === "reports") {
+    const item = load().find((r) => String(r.time) === params);
+    if (item) report(item, "session");
+    else dashboard();
+  } else if (page === "audit") {
+    try {
+      const item = unpack(params);
+      if (!item.rows.every((r) => definition(r.id).quality)) throw Error();
+      report(item, "shared");
+    } catch {
+      draw(
+        `<section class="st-work"><h1>Report unavailable</h1><p>The link is invalid or incomplete.</p>${newScan}</section>`,
+      );
+    }
+  } else if (params === "aqua") setup("aqua", gateway);
+  else home();
+  const resetLinks = [...document.querySelectorAll('header a[href="#scan"]')];
+  const reset = (e) => {
+    if (
+      location.hash === "#scan" &&
+      page === "scan" &&
+      !e.metaKey &&
+      !e.ctrlKey
+    ) {
+      e.preventDefault();
+      if ($("cancel")) {
+        task.abort();
+        return;
+      }
+      home();
+    }
+  };
+  resetLinks.forEach((a) => a.addEventListener("click", reset));
+  return () => {
+    resetLinks.forEach((a) => a.removeEventListener("click", reset));
+    closed = true;
+    task?.abort();
+    replies.clear();
+  };
+}
