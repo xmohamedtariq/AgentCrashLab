@@ -1578,3 +1578,383 @@ tr[data-open]:hover {
     inset: -48px 0 -115px;
   }
 }
+
+/* Recorded two-worker schedules */
+.rx-grid {
+  display: grid;
+  grid-template-columns: 1.06fr 1fr;
+  gap: 20px;
+  align-items: start;
+}
+.rx-left {
+  min-width: 0;
+  display: grid;
+  gap: 18px;
+}
+.rx-grid section,
+.rx-evidence {
+  padding: 23px;
+}
+.rx-grid p,
+.rx-evidence p {
+  font-size: 14px;
+}
+.rx-grid select,
+.rx-grid button {
+  font-size: 13px;
+  height: 35px;
+  padding: 0 10px;
+}
+.rx-matrix {
+  margin-top: 18px;
+}
+.rx-row {
+  display: grid;
+  grid-template-columns: 1.45fr repeat(6, minmax(0, 1fr));
+  gap: 5px;
+  align-items: center;
+  margin-top: 5px;
+  font-size: 13px;
+}
+.rx-row strong {
+  font-size: 12px;
+  font-weight: 580;
+}
+.rx-row button {
+  border: 1px solid transparent;
+  box-shadow: none;
+  border-radius: 7px;
+  font: 560 14px Mono;
+  min-width: 0;
+}
+.rx-row button[aria-pressed="true"] {
+  outline: 2px solid var(--blue);
+  outline-offset: 0;
+}
+.rx-head {
+  color: var(--muted);
+  font-weight: 550;
+  font-size: 12px;
+  padding-bottom: 4px;
+}
+.rx-head span:not(:first-child) {
+  text-align: center;
+}
+.rx-pass,
+.rx-ok {
+  background: var(--posbg);
+  color: var(--positive);
+}
+.rx-fail,
+.rx-bad {
+  background: var(--negbg);
+  color: var(--error);
+}
+.rx-review,
+.rx-warn {
+  background: var(--warnbg);
+  color: var(--warn);
+}
+.rx-key,
+.rx-controls {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+  font-size: 12px;
+}
+.rx-key span:before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 6px;
+  background: var(--positive);
+}
+.rx-key span:nth-child(2):before {
+  background: var(--error);
+}
+.rx-key span:nth-child(3):before {
+  background: var(--warn);
+}
+.rx-compare {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 9px;
+  margin-top: 16px;
+}
+.rx-compare button {
+  height: auto;
+  align-items: flex-start;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 14px;
+}
+.rx-compare b {
+  font-size: 16px;
+}
+.rx-compare span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.rx-compare button[aria-pressed="true"] {
+  background: var(--tint);
+  color: var(--blue);
+  border-color: var(--blue);
+}
+.rx-tag {
+  border-radius: 7px;
+  font-weight: 600;
+  padding: 5px 9px;
+  font-size: 12px;
+}
+.rx-detail {
+  scroll-margin: 16px;
+}
+.rx-totals {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 20px 0;
+  padding: 14px 18px;
+  background: var(--soft);
+  border-radius: 12px;
+}
+.rx-totals strong {
+  display: block;
+  font-size: 20px;
+  letter-spacing: -0.04em;
+  font-weight: 610;
+}
+.rx-lanes {
+  display: grid;
+  grid-template-columns: 36px repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+}
+div.rx-lanes {
+  margin: 17px 0 10px;
+  color: var(--muted);
+}
+.rx-events {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  background: linear-gradient(
+    to right,
+    transparent calc(50% + 17px),
+    var(--stroke) calc(50% + 17px),
+    var(--stroke) calc(50% + 18px),
+    transparent calc(50% + 18px)
+  );
+}
+.rx-events li {
+  margin-bottom: 3px;
+}
+.rx-events li > code,
+.rx-lanes code {
+  font-size: 11px;
+  color: var(--muted);
+}
+.rx-events div {
+  padding: 5px 9px;
+  background: var(--soft);
+  border-radius: 5px;
+  font-weight: 540;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+.rx-events .rx-B,
+.rx-events .rx-R {
+  grid-column: 3;
+  background: var(--tint);
+}
+.rx-events .rx-commit {
+  color: var(--positive);
+  background: var(--posbg);
+}
+.rx-events .rx-alert {
+  color: var(--error);
+  background: var(--negbg);
+}
+.rx-ledger,
+.rx-ledger b {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+}
+.rx-ledger {
+  margin-top: 18px;
+  border-top: 1px solid var(--stroke);
+  padding-top: 16px;
+  justify-content: space-between;
+}
+.rx-detail .snippet {
+  max-width: 100%;
+}
+.rx-evidence {
+  margin-bottom: 20px;
+}
+@media (max-width: 1050px) {
+  .bar nav {
+    gap: 12px;
+  }
+  .bar nav a {
+    gap: 5px;
+  }
+  .source span {
+    display: none;
+  }
+  .rx-grid section {
+    padding: 16px;
+  }
+}
+@media (max-width: 980px) {
+  .rx-grid {
+    grid-template-columns: 100%;
+  }
+  .rx-grid section {
+    padding: 22px;
+  }
+  .rx-left {
+    display: contents;
+  }
+  .rx-grid .rx-detail {
+    grid-row: 2;
+  }
+  .rx-row {
+    grid-template-columns: 1.3fr repeat(6, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .bar nav a .icon {
+    display: none;
+  }
+  .bar nav {
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .bar nav a {
+    padding-inline: 0;
+  }
+  .rx-grid section,
+  .rx-evidence {
+    padding: 14px;
+  }
+  .rx-grid h2 {
+    font-size: 16px;
+  }
+  .rx-grid h2 .icon {
+    display: none;
+  }
+  .rx-row {
+    gap: 3px;
+    grid-template-columns: 64px repeat(6, minmax(0, 1fr));
+  }
+  .rx-row strong {
+    font-size: 11px;
+  }
+  .rx-head {
+    font-size: 10px;
+  }
+  .rx-row button {
+    font-size: 12px;
+    padding: 0;
+  }
+  .rx-compare button {
+    padding: 9px 6px;
+  }
+  .rx-compare span {
+    font-size: 11px;
+  }
+  .rx-compare {
+    gap: 5px;
+  }
+  .rx-controls {
+    gap: 6px;
+  }
+  .rx-totals {
+    padding: 10px;
+  }
+  .rx-totals small {
+    font-size: 11px;
+  }
+  .rx-totals strong {
+    font-size: 17px;
+  }
+  .rx-lanes {
+    font-size: 12px;
+    grid-template-columns: 26px repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .rx-events {
+    background: none;
+  }
+  .rx-events div {
+    padding: 4px 6px;
+  }
+  .rx-ledger {
+    flex-wrap: wrap;
+  }
+  .rx-grid .between {
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .rx-tag {
+    font-size: 11px;
+  }
+}
+@media (max-width: 410px) {
+  .rx-head {
+    font-size: 9px;
+  }
+  .rx-row {
+    grid-template-columns: 58px repeat(6, minmax(0, 1fr));
+  }
+  .rx-row strong {
+    font-size: 10px;
+  }
+  .rx-compare span {
+    font-size: 10px;
+  }
+  .rx-grid button {
+    font-size: 12px;
+  }
+  .rx-grid select {
+    padding: 0 6px;
+  }
+  .rx-grid p {
+    font-size: 13px;
+  }
+}
+@media (max-width: 355px) {
+  .rx-head {
+    font-size: 8px;
+  }
+  .rx-grid section {
+    padding: 10px;
+  }
+  .rx-compare button {
+    padding-inline: 3px;
+  }
+}
+@media (min-width: 801px) and (max-width: 1230px) {
+  .bar nav {
+    gap: 12px;
+  }
+  .bar nav .icon {
+    display: none;
+  }
+}
+@media (max-width: 385px) {
+  .bar nav a {
+    font-size: 10.5px;
+    letter-spacing: -0.035em;
+  }
+}
