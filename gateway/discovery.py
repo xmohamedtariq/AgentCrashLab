@@ -25,13 +25,27 @@ def resolve(doc, schema):
 
 
 def is_text(field):
-    return (
-        isinstance(field, dict)
-        and field.get("type") == "string"
-        and not field.get("readOnly")
-        and not field.get("enum")
-        and "const" not in field
-    )
+    """Plain strings and explicit nullable strings from OpenAPI 3.1."""
+    if (
+        not isinstance(field, dict)
+        or any(key in field for key in ("enum", "const", "allOf", "oneOf", "$ref"))
+        or field.get("readOnly")
+    ):
+        return False
+    if "anyOf" in field:
+        variants = field["anyOf"]
+        if "type" in field or not isinstance(variants, list) or len(variants) != 2:
+            return False
+        left, right = variants
+        if left == {"type": "null"}:
+            left, right = right, left
+        return (
+            right == {"type": "null"}
+            and isinstance(left, dict)
+            and left.get("type") == "string"
+            and is_text(left)
+        )
+    return field.get("type") in ("string", ["string", "null"], ["null", "string"])
 
 
 def candidates(doc):

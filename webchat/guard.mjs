@@ -64,7 +64,7 @@ export async function tunnel(host, signal) {
     socket.on("close", () => upstream.destroy());
     upstream.on("error", () => socket.destroy());
     upstream.on("close", () => socket.destroy());
-    upstream.setTimeout(55000, () => upstream.destroy());
+    upstream.setTimeout(105000, () => upstream.destroy());
     upstream.on("connect", () => {
       socket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
       if (head.length) upstream.write(head);

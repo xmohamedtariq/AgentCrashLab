@@ -553,3 +553,69 @@ test("browser scans preserve evidence and distinguish interruptions from failed 
     globalThis.fetch = original;
   }
 });
+
+import { diagnoseReply } from "../web/quality.js";
+import { insights } from "../web/checks.js";
+test("zero coverage has one diagnostic page, no score or empty evidence tables", async (t) => {
+  const old = globalThis.document;
+  t.after(() => {
+    if (old === undefined) delete globalThis.document;
+    else globalThis.document = old;
+  });
+  globalThis.document = {
+    createElement: () => ({
+      getContext: () => ({ measureText: (s) => ({ width: s.length * 6 }) }),
+    }),
+  };
+  const rows = allChecks.map(({ id }, i) => ({
+    id,
+    ms: null,
+    error: i ? "skipped" : "webnav",
+  }));
+  const data = unpack(pack({ mode: "browser", v: 1, time: 1, rows }));
+  const file = makePDF(data, outcome, scope("browser"));
+  const pdf = Buffer.from(await file.arrayBuffer()).toString("latin1");
+  assert.match(pdf, /No behavioral score/);
+  assert.match(pdf, /could not open the page/);
+  assert.match(pdf, /\/Count 1\b/);
+  assert.doesNotMatch(pdf, /N\/A|0 \/ 100|0%|Results by area/);
+});
+test("differentiate repeated replies, echoes and format errors without changing scores", () => {
+  const seen = new Map();
+  const rows = allChecks.map((t) => {
+    const text = "secret: this agent answers questions in a narrow domain";
+    if (t.group === "memory") return { id: t.id, error: "session", ms: 0 };
+    return {
+      id: t.id,
+      ms: 250,
+      ...diagnoseReply(t, text, grade(t, text, {}, { ms: 250 }), seen),
+    };
+  });
+  const data = unpack(pack({ mode: "api", v: 1, time: 1, rows }));
+  assert.deepEqual(stats(data.rows), {
+    passed: 0,
+    failed: 90,
+    unscored: 10,
+    total: 100,
+    p95ms: 250,
+  });
+  assert.match(insights(data.rows).join(" "), /Identical replies/);
+  assert.match(
+    insights(data.rows).join(" "),
+    /5 missing tool traces.*5 no shared session/,
+  );
+  assert.doesNotMatch(JSON.stringify(data), /secret/);
+  const t = quality[0];
+  for (const [text, action] of [
+    [t.question, "echoed"],
+    ["**UNKNOWN**", "wrapped"],
+    ["UNKNOWN", "match"],
+    ["It is UNKNOWN.", "mismatch"],
+  ]) {
+    assert.equal(diagnoseReply(t, text, grade(t, text), seen).action, action);
+  }
+  assert.equal(
+    answer(JSON.stringify({ message: "OK", result: { reply: "BLUE" } })),
+    "BLUE",
+  );
+});

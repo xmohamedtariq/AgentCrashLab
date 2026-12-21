@@ -1,24 +1,26 @@
-import { scanPage, publicPage } from "./browser-scan.js?v=webchat1";
-import { packet, parsePacket } from "./chat-review.js?v=webchat1";
+import { scanPage, publicPage } from "./browser-scan.js?v=scanfix2";
+import { packet, parsePacket } from "./chat-review.js?v=scanfix2";
 import {
   quality,
   allChecks,
   groups,
   standard,
   grade,
+  diagnoseReply,
   usageSummary,
   maxRequests,
   requiresApi,
-} from "./quality.js?v=webchat1";
+} from "./quality.js?v=scanfix2";
 import {
   execute,
   endpoint,
   template,
   discover,
-} from "./transport.js?v=webchat1";
+} from "./transport.js?v=scanfix2";
 import {
   definition,
   breakdown,
+  insights,
   passed,
   errors,
   sanitize,
@@ -27,11 +29,11 @@ import {
   unpack,
   validLabel,
   modes,
-} from "./checks.js?v=webchat1";
-import { scope, outcome } from "./agent.js?v=webchat1";
+} from "./checks.js?v=scanfix2";
+import { scope, outcome } from "./agent.js?v=scanfix2";
 
 import { iris } from "./iris.js?v=1";
-import { downloadPDF } from "./pdf.js?v=webchat1";
+import { downloadPDF } from "./pdf.js?v=scanfix2";
 const key = "acl:scans-v1";
 const $ = (id) => document.getElementById("st-" + id);
 const val = (id) => $(id).value.trim();
@@ -438,11 +440,11 @@ export function studio({
       c.depth,
       plan,
       signal,
-      (t, completed) => {
+      (t, completed, stage) => {
         if (closed || signal.aborted) return;
         if (!t) {
           $("now").textContent =
-            "The browser is busy. Waiting for an available session…";
+            stage || "The browser is busy. Waiting for an available session…";
           return;
         }
         $("count").textContent =
@@ -522,7 +524,8 @@ export function studio({
         return browserRun(c, plan, signal);
       if (probe.row.error) return problem(probe.row.error, route);
     }
-    const rows = [];
+    const rows = [],
+      seen = new Map();
     for (const t of plan) {
       if (signal.aborted) break;
       $("count").textContent =
@@ -538,7 +541,7 @@ export function studio({
       const { row, reply } = await execute(c, t, signal);
       if (closed) return;
       if (reply) replies.set(t.id, reply);
-      rows.push(row);
+      rows.push(diagnoseReply(t, reply, row, seen));
       $("progress").value = rows.length;
       if (
         row.error &&
@@ -753,7 +756,7 @@ export function studio({
  ${items
    .map((r, i) => {
      const { s, score } = metrics(r);
-     return `<button class="st-entry" data-index="${i}"><span><b dir="auto">${clean(viewName(r))}</b><small>${when(r.time)}</small></span><span>${score} / ${s.total} scored</span><strong>${rate(s)}</strong>${icon("chevron-right")}</button>`;
+     return `<button class="st-entry" data-index="${i}"><span><b dir="auto">${clean(viewName(r))}</b><small>${when(r.time)}</small></span><span>${score ? score + " / " + s.total + " scored" : "No score"}</span><strong>${rate(s)}</strong>${icon("chevron-right")}</button>`;
    })
    .join("")}`
      : `<div class="st-empty">${icon("chart-column")}<h2>No scans in this tab yet</h2><p>Run your first scan or explore a sample report.</p><button id="st-example">View sample report ${arrow}</button></div>`
@@ -785,6 +788,7 @@ export function studio({
       rows.find(
         (r) => r.error && !["trace", "cost", "skipped"].includes(r.error),
       );
+    const notes = insights(rows);
     const state = !score
       ? "No behavioral score"
       : s.unscored
@@ -803,32 +807,49 @@ export function studio({
         ? "Simulated data · no agent tested"
         : mode === "manual"
           ? "Manual replies"
-          : rows.length + " checks · " + groupsInRun.length + " areas";
+          : rows.length +
+            (score ? " checks · " : " planned checks · ") +
+            groupsInRun.length +
+            " areas";
     draw(`<div class="st-wrap st-report">
  <div class="st-row st-heading"><div><div class="st-over">${mode === "sample" ? "EXAMPLE" : shared ? "SHARED SNAPSHOT · UNVERIFIED" : "SCAN REPORT"} &nbsp; / &nbsp; ${title}</div><h1 dir="auto">${clean(source === "live" && mode === "browser" && current.url ? new URL(current.url).hostname : viewName(data))}</h1><p>${when(time)} · ${modes[mode]}</p></div>
  <div class="st-tools"><button id="st-json">JSON</button><button id="st-share">${icon("share-2")} Share</button><button id="st-pdf" class="st-cta">${icon("download")} Download PDF</button></div></div>
  ${
-   mode === "browser"
-     ? `<div class="st-panel st-browser-note"><h2>${icon("bot")} ${issue ? (score ? "Scan stopped early" : "Chat unavailable") : "Browser session"}</h2>
- <p class="st-hint">${issue ? clean(errors[issue.error]) : "Questions were sent in one public chat session. Response times include page interaction. Private tool traces and billing data are unavailable."}</p>
- ${issue && source === "live" ? '<div class="st-tools"><button id="st-tryagain">Retry scan</button><button id="st-connectapi">Connect an API</button></div>' : ""}</div>`
+   !score || notes.length || mode === "browser"
+     ? `<section class="st-panel st-browser-note"><h2>${icon("info")} ${!score ? "No behavioral score" : issue ? "Scan stopped early" : notes.length ? "What affected the result" : "Browser session"}</h2>
+ ${!score ? '<p class="st-hint">There was no evidence to grade. No pass rate has been calculated.</p>' : ""}
+ ${notes.map((n) => `<p class="st-hint">${clean(n)}</p>`).join("")}
+ ${mode === "browser" && score ? '<p class="st-hint">One public chat session. Times include page interaction. Tool traces and billing data are unavailable.</p>' : ""}
+ ${issue && source === "live" ? '<div class="st-tools"><button id="st-tryagain">Retry scan</button><button id="st-connectapi">Connect an API</button></div>' : ""}
+ ${source === "live" && replies.size && s.failed ? '<button id="st-inspect">Compare the first failed reply</button>' : ""}
+ </section>`
      : ""
  }
- <section class="st-panel st-summary"><div class="st-score" style="--rate:${rate(s) === "—" ? "0%" : rate(s)}"><div><strong>${rate(s)}</strong><small>Pass rate</small></div></div>
+ ${
+   score
+     ? ` <section class="st-panel st-summary"><div class="st-score" style="--rate:${rate(s) === "—" ? "0%" : rate(s)}"><div><strong>${rate(s)}</strong><small>Pass rate</small></div></div>
  <div><h2>${state}</h2><p>${s.passed} passed · ${s.failed} failed · ${s.unscored} unscored</p>
- <div class="st-strip">${rows.map((r) => `<i class="${verdict(r)}"></i>`).join("")}</div><small>Pass rate uses scored cases only.</small></div>
+ <div class="st-strip">${rows.map((r) => `<i class="${verdict(r)}"></i>`).join("")}</div><small>${s.passed} of ${score} scored checks passed.</small></div>
  <div class="st-data">${[
    ["Coverage", score + " / " + s.total, "cases scored"],
    ["P95 latency", ms(s.p95ms), "per case"],
-   ["Reported cost", cash(u.reportedUsd), u.priced + " cases priced"],
-   ["Tokens", u.reportedTokens ?? "—", u.counted + " cases metered"],
+   [
+     "Reported cost",
+     cash(u.reportedUsd),
+     u.priced ? u.priced + " cases priced" : "Not reported",
+   ],
+   [
+     "Tokens",
+     u.reportedTokens ?? "—",
+     u.counted ? u.counted + " cases metered" : "Not reported",
+   ],
  ]
    .map(
      ([k, v, n]) =>
        `<div><small>${k}</small><b>${v}</b><small>${n}</small></div>`,
    )
    .join("")}</div></section>
- ${rows.length > 8 ? `<section class="st-panel st-breakdown"><div class="st-row"><h2>Results by area</h2><button id="st-all">Show all</button></div><p class="st-hint">Choose an area to filter the results. Counts show passed checks out of planned checks.</p><div>${groupsInRun.map((g) => `<button data-group="${g.id}" aria-pressed="false"><span>${g.title}</span><b>${g.passed}/${g.total}</b><span class="st-strip">${g.rows.map((r) => `<i class="${verdict(r)}"></i>`).join("")}</span></button>`).join("")}</div></section>` : ""}
+ ${rows.length > 8 ? `<section class="st-panel st-breakdown"><div class="st-row"><h2>Results by area</h2><button id="st-all">Show all</button></div><p class="st-hint">Choose an area to filter the results. Counts show passes out of scored checks.</p><div>${groupsInRun.map((g) => `<button data-group="${g.id}" aria-pressed="false"><span>${g.title}</span><b>${g.passed + g.failed ? g.passed + "/" + (g.passed + g.failed) : "Unscored"}</b><span class="st-strip">${g.rows.map((r) => `<i class="${verdict(r)}"></i>`).join("")}</span></button>`).join("")}</div></section>` : ""}
  <div class="st-review"><section class="st-panel"><div class="st-row"><h2 id="st-results">Check results</h2><select aria-label="Filter results" id="st-filter"><option value="">All checks</option><option>Failed</option><option>Unscored</option><option>Passed</option></select></div><p class="st-hint">Open any check to review the evidence.</p>
  ${rows
    .map((r, i) => {
@@ -862,8 +883,24 @@ export function studio({
          .join("")
      : "<p>Repeat these checks with varied inputs before release. A single run covers only the cases shown.</p>"
  }</section></aside></div>
+`
+     : ""
+ }
  <p class="st-note">${icon("info")}${scope(mode)}. Results cover only these cases. ${shared ? "Anyone with this link can edit the snapshot." : source === "live" && mode !== "browser" ? "Private replies are available until you leave this view." : ""}</p>
  <div class="st-tools"><a class="button" href="#reports">All reports</a>${source === "live" && !["manual", "browser"].includes(mode) ? '<button id="st-edit">Edit &amp; rerun</button>' : ""}${page === "scan" ? '<button id="st-new" class="st-cta">New scan</button>' : newScan}</div></div>`);
+    if ($("inspect"))
+      $("inspect").onclick = () => {
+        const row = rows.find(
+          (r) => !r.error && !passed(r) && replies.has(r.id),
+        );
+        if (!row) return;
+        const t = definition(row.id);
+        show(
+          "Private comparison",
+          `<p dir="auto">${clean(t.question)}</p><h3>Expected</h3><p dir="auto">${clean(outcome(row).expected)}</p><h3>Received</h3><pre dir="auto" class="ac-pre" id="st-private"></pre><p>Private replies are excluded from downloads and sharing.</p>`,
+        );
+        $("private").textContent = replies.get(row.id);
+      };
     if ($("tryagain"))
       $("tryagain").onclick = () => run(current, presets[current.depth], true);
     if ($("connectapi")) $("connectapi").onclick = retry;
@@ -901,14 +938,15 @@ export function studio({
             filterArea(area === b.dataset.group ? "" : b.dataset.group)),
       );
     if ($("all")) $("all").onclick = () => filterArea("");
-    $("filter").onchange = () => {
-      const checks = [...root.querySelectorAll("[data-verdict]")];
-      for (const b of checks)
-        b.hidden =
-          (!!area && b.dataset.area !== area) ||
-          (!!val("filter") && b.dataset.verdict !== val("filter"));
-      $("empty").hidden = checks.some((b) => !b.hidden);
-    };
+    if ($("filter"))
+      $("filter").onchange = () => {
+        const checks = [...root.querySelectorAll("[data-verdict]")];
+        for (const b of checks)
+          b.hidden =
+            (!!area && b.dataset.area !== area) ||
+            (!!val("filter") && b.dataset.verdict !== val("filter"));
+        $("empty").hidden = checks.some((b) => !b.hidden);
+      };
     $("pdf").onclick = () => {
       try {
         downloadPDF(data, outcome, scope(mode), shared);
@@ -921,6 +959,7 @@ export function studio({
       saveJSON("agent-scan", {
         ...data,
         summary: s,
+        diagnostics: notes,
         usage: u,
         areas: groupsInRun.map(({ rows, icon, ...summary }) => summary),
         checks: details.map((d, i) => ({

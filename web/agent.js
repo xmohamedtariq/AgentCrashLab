@@ -7,7 +7,7 @@ import {
   qualityDetail,
   usageSummary,
   reasons,
-} from "./quality.js?v=webchat1";
+} from "./quality.js?v=scanfix2";
 import { scenarios, gates } from "./engine.js";
 import {
   tests,
@@ -26,8 +26,8 @@ import {
   validLabel,
   pack,
   unpack,
-} from "./checks.js?v=webchat1";
-import { execute, endpoint, template } from "./transport.js?v=webchat1";
+} from "./checks.js?v=scanfix2";
+import { execute, endpoint, template } from "./transport.js?v=scanfix2";
 
 const runner = "http://127.0.0.1:8765/run";
 const site = "https://xmohamedtariq.github.io/AgentCrashLab/";
@@ -141,7 +141,7 @@ export function mountAgent(ui, encoded) {
       });
     $("ac-print").onclick = async () => {
       try {
-        const { downloadPDF } = await import("./pdf.js?v=webchat1");
+        const { downloadPDF } = await import("./pdf.js?v=scanfix2");
         downloadPDF(data, outcome, scope(data.mode), shared);
       } catch {
         window.print();

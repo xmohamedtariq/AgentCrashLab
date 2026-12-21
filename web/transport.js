@@ -1,10 +1,10 @@
-import { grade, numbers } from "./quality.js?v=webchat1";
+import { grade, numbers } from "./quality.js?v=scanfix2";
 import {
   workerResult,
   checkReply,
   promptFor,
   errors,
-} from "./checks.js?v=webchat1";
+} from "./checks.js?v=scanfix2";
 
 export function endpoint(value) {
   let url;
@@ -68,23 +68,33 @@ export function answer(raw, path = "") {
     typeof data === "object" &&
     !Object.hasOwn(data, "action")
   ) {
-    data =
-      data.data?.answer ??
-      data.data?.reply ??
-      data.result?.response ??
-      data.result?.answer ??
-      data.result?.text ??
-      data.output?.[0]?.content?.[0]?.text ??
-      data.choices?.[0]?.message?.content ??
-      data.output_text ??
-      data.reply ??
-      data.response ??
-      data.answer ??
-      data.message?.content ??
-      data.message ??
-      data.output ??
-      data.text ??
-      data;
+    const readable = (v) => typeof v === "string" && v.trim();
+    data = [
+      data.answer,
+      data.reply,
+      data.response,
+      data.output_text,
+      data.data,
+      data.result,
+      data.choices?.[0]?.message,
+      data.output?.[0]?.content?.[0]?.text,
+      data.output,
+      data.text,
+      data.message,
+    ]
+      .map((v) =>
+        v && typeof v === "object"
+          ? [
+              v.answer,
+              v.reply,
+              v.content,
+              v.response,
+              v.text,
+              v.output_text,
+            ].find(readable)
+          : v,
+      )
+      .find(readable);
   }
   if (typeof data === "string" && data.trim()) return data;
   if (
@@ -183,17 +193,24 @@ export async function discover(c, signal) {
   const stop = () => control.abort();
   if (signal.aborted) stop();
   signal.addEventListener("abort", stop, { once: true });
-  const timer = setTimeout(stop, 45000);
+  const timer = setTimeout(stop, 90000);
   try {
-    const resp = await post(
-      { url: relayBase + "discover" },
-      {
-        origin: u.origin,
-        depth: c.depth,
-        inspect: u.pathname === "/" ? "site" : "api",
-      },
-      control.signal,
-    );
+    const lookup = () =>
+      post(
+        { url: relayBase + "discover" },
+        {
+          origin: u.origin,
+          depth: c.depth,
+          inspect: u.pathname === "/" ? "site" : "api",
+        },
+        control.signal,
+      );
+    // Only retry metadata lookup. A probe that timed out may already have run.
+    const resp = await lookup().catch((e) => {
+      if (!["timeout", "gateway"].includes(e.message) || control.signal.aborted)
+        throw e;
+      return lookup();
+    });
     const spec = JSON.parse(await read(resp));
     if (spec.source === "page") return { route: "page" };
     if (

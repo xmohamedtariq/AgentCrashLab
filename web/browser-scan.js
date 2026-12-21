@@ -8,7 +8,18 @@ const terminal = new Set([
   "webbusy",
   "webconnection",
   "webload",
+  "webstart",
+  "webnav",
+  "webinput",
+  "websend",
+  "webread",
   "stopped",
+]);
+const stages = new Map([
+  ["launching", "Starting an isolated browser…"],
+  ["retrying", "Restarting the browser before sending the first message…"],
+  ["loading", "Opening the page. A sleeping host may take up to 95 seconds…"],
+  ["finding", "Waiting for the page to show a usable chat input…"],
 ]);
 export function publicPage(value) {
   const u = new URL(value);
@@ -80,6 +91,8 @@ export async function scanPage(url, depth, plan, signal, update) {
       for (const line of lines) {
         if (!line.trim()) continue;
         const event = JSON.parse(line);
+        if (stages.has(event.state))
+          update(null, rows, stages.get(event.state));
         if (event.error) throw Error(event.error);
         if (event.done && rows.length === plan.length) return rows;
         const t = plan[rows.length];

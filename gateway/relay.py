@@ -230,32 +230,40 @@ def output(doc, spec):
     elif spec["format"] == "chat":
         answer = choice["message"]["content"]
     else:
+        # Prefer explicit reply fields over generic status messages or input echoes.
+        def extract(value):
+            if isinstance(value, dict):
+                value = next(
+                    (
+                        value.get(key)
+                        for key in ("answer", "reply", "content", "response", "text", "output_text")
+                        if isinstance(value.get(key), str) and value[key].strip()
+                    ),
+                    None,
+                )
+            if isinstance(value, str) and value.strip():
+                return value
+            return None
+
         answer = next(
             (
-                doc[k]
-                for k in (
-                    "answer",
-                    "reply",
-                    "response",
-                    "text",
-                    "message",
-                    "output",
-                    "output_text",
-                    "result",
+                text
+                for value in (
+                    doc.get("answer"),
+                    doc.get("reply"),
+                    doc.get("response"),
+                    doc.get("output_text"),
+                    doc.get("data"),
+                    doc.get("result"),
+                    choice.get("message"),
+                    doc.get("output"),
+                    doc.get("text"),
+                    doc.get("message"),
                 )
-                if k in doc
+                if (text := extract(value)) is not None
             ),
             None,
         )
-        if isinstance(answer, dict):
-            answer = (
-                answer.get("content")
-                or answer.get("text")
-                or answer.get("answer")
-                or answer.get("response")
-            )
-        if not answer and isinstance(doc.get("data"), dict):
-            answer = doc["data"].get("answer") or doc["data"].get("reply")
     if not isinstance(answer, str) or not answer.strip():
         raise ValueError
     result = {"answer": answer}

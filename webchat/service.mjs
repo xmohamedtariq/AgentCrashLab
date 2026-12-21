@@ -68,7 +68,12 @@ const service = http.createServer(async (req, res) => {
   const controller = new AbortController();
   const disconnect = () => controller.abort();
   res.on("close", disconnect);
+  let stage = "opening",
+    completed = 0;
   const emit = (event) => {
+    if (event.state && event.state !== "working") stage = event.state;
+    if (event.checking) stage = "checking";
+    if (event.row) completed++;
     if (!res.destroyed && !res.writableEnded)
       res.write(JSON.stringify(event) + "\n");
   };
@@ -85,7 +90,13 @@ const service = http.createServer(async (req, res) => {
     emit({ done: true });
   } catch (e) {
     const error = controller.signal.aborted ? "webtime" : reason(e);
-    console.log("Chat scan stopped", error, e.name);
+    console.log(
+      "Chat scan stopped",
+      error,
+      stage,
+      completed,
+      Date.now() - time,
+    );
     emit({ error });
   } finally {
     clearInterval(heartbeat);

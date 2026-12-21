@@ -96,3 +96,68 @@ test("real chat interactions, multi-turn recall, no raw transcript", async () =>
     await b.close();
   }
 });
+
+import { startup } from "./chat.mjs";
+test("retry only an initial browser timeout once", async () => {
+  const signal = new AbortController().signal,
+    events = [];
+  const timeout = Object.assign(Error("timed out"), { name: "TimeoutError" });
+  const launch = async (n) => {
+    if (!n) throw timeout;
+    return "up";
+  };
+  assert.equal(await startup(launch, signal, (e) => events.push(e)), "up");
+  assert.deepEqual(events, [{ state: "retrying" }]);
+  let calls = 0;
+  await assert.rejects(
+    startup(
+      async () => {
+        calls++;
+        throw timeout;
+      },
+      signal,
+      () => {},
+    ),
+    /webstart/,
+  );
+  assert.equal(calls, 2);
+  await assert.rejects(
+    startup(
+      async () => {
+        calls++;
+        throw Error("fatal");
+      },
+      signal,
+      () => {},
+    ),
+    /fatal/,
+  );
+  assert.equal(calls, 3);
+});
+
+test("late chat editor and disabled send button submit exactly once", async () => {
+  const b = await firefox.launch();
+  try {
+    const p = await b.newPage();
+    await p.setContent(`<div id="chat"></div><script>
+ setTimeout(()=>{
+ document.getElementById("chat").innerHTML='<textarea placeholder="Type a message"></textarea><button disabled>Send</button>';
+ const submit=document.querySelector("button");
+ document.querySelector('textarea').oninput=()=>setTimeout(()=>submit.disabled=false,1100);
+ submit.onclick=()=>document.body.insertAdjacentHTML("beforeend",'<div data-sender="assistant">UNKNOWN</div>');
+ },800);
+ </script>`);
+    const events = [];
+    await runPlan(
+      p,
+      plans.get("quick").slice(0, 1),
+      (e) => events.push(e),
+      new AbortController().signal,
+    );
+    assert.equal(events[0].state, "finding");
+    assert.equal(events.at(-1).row.action, "match");
+    assert.equal(await p.locator("[data-sender=assistant]").count(), 1);
+  } finally {
+    await b.close();
+  }
+});

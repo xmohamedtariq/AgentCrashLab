@@ -2,7 +2,13 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 import { firefox } from "playwright-core";
 import { tunnel } from "./guard.mjs";
-import { quality, standard, allChecks, grade } from "../web/quality.js";
+import {
+  quality,
+  standard,
+  allChecks,
+  grade,
+  diagnoseReply,
+} from "../web/quality.js";
 export const plans = new Map([
   ["quick", quality],
   ["standard", standard],
@@ -16,6 +22,11 @@ export const stops = new Set([
   "webtime",
   "webbusy",
   "webload",
+  "webstart",
+  "webnav",
+  "webinput",
+  "websend",
+  "webread",
   "webconnection",
   "stopped",
 ]);
@@ -36,7 +47,12 @@ function identify() {
       !visible(el) ||
       el.disabled ||
       el.readOnly ||
-      el.closest("[aria-hidden=true]")
+      el.closest("[aria-hidden=true]") ||
+      el
+        .closest("form")
+        ?.querySelector(
+          "input[type=email],input[type=tel],input[type=password]",
+        )
     )
       return false;
     const hint = [
@@ -90,7 +106,6 @@ function sendButton(input) {
     ].filter(
       (b) =>
         b.getClientRects().length &&
-        !b.disabled &&
         !/send (email|mail|feedback|payment)|delete|buy|order|publish|submit request|transfer/i.test(
           label(b),
         ) &&
@@ -123,6 +138,14 @@ function messages() {
     ".chat-message.bot",
     ".chat-bubble.bot",
     ".assistant .markdown",
+    ".assistant-message-content",
+    ".chat-message-ai",
+    ".ai-message",
+    "[data-testid=assistant]",
+    "[data-author-role=assistant]",
+    "[data-role=ai]",
+    "[data-sender=bot]",
+    "[data-sender=assistant]",
     ".bot .markdown",
     "[role=log] > *",
     ".chat-messages > *",
@@ -152,7 +175,18 @@ function messages() {
 async function composer(page, timeout) {
   const end = Date.now() + timeout;
   while (Date.now() < end) {
-    const handle = await page.evaluateHandle(identify);
+    let handle;
+    try {
+      handle = await page.evaluateHandle(identify);
+    } catch (e) {
+      if (page.isClosed()) throw Error("webconnection");
+      if (
+        !/execution context was destroyed|cannot find context/i.test(e.message)
+      )
+        throw e;
+      await wait(250);
+      continue;
+    }
     if (handle.asElement()) return handle.asElement();
     const state = await handle.jsonValue();
     await handle.dispose();
@@ -162,39 +196,65 @@ async function composer(page, timeout) {
   }
   throw Error("nochat");
 }
+// Only restart before sending any prompts. Repeating a timed-out click could
+// submit the same message twice.
+export async function startup(open, signal, emit) {
+  for (let i = 0; i < 2; i++) {
+    signal.throwIfAborted();
+    try {
+      return await open(i);
+    } catch (e) {
+      if (e.name !== "TimeoutError") throw e;
+      if (i) throw Error("webstart");
+      emit({ state: "retrying" });
+    }
+  }
+}
+async function step(code, action) {
+  try {
+    return await action();
+  } catch (e) {
+    throw stops.has(e.message) ? e : Error(code);
+  }
+}
 async function ask(page, prompt, signal) {
   signal.throwIfAborted();
-  const input = await composer(page, 5000);
-  if (
-    await input.evaluate(
-      (el) => (el.value || el.textContent || "").trim().length > 0,
+  const input = await step("webinput", () => composer(page, 20000));
+  const before = await step("webinput", async () => {
+    if (
+      await input.evaluate(
+        (el) => (el.value || el.textContent || "").trim().length > 0,
+      )
     )
-  )
-    throw Error("nochat");
-  const before = await page.evaluate(messages);
+      throw Error("nochat");
+    return page.evaluate(messages);
+  });
   const start = performance.now();
-  await input.fill(prompt, { timeout: 3500 });
-  await wait(220, undefined, { signal });
-  const button = await input.evaluateHandle(sendButton);
-  signal.throwIfAborted();
-  if (button.asElement()) await button.asElement().click({ timeout: 3000 });
-  else if (
-    await input.evaluate(
-      (el) =>
-        !el.closest("form") ||
-        !!el.closest(
-          '[data-testid=stChatInput],form[aria-label*="chat" i],form.chat-form',
-        ),
+  await step("webinput", () => input.fill(prompt, { timeout: 12000 }));
+  await step("websend", async () => {
+    await wait(220, undefined, { signal });
+    const button = await input.evaluateHandle(sendButton);
+    signal.throwIfAborted();
+    if (button.asElement()) await button.asElement().click({ timeout: 12000 });
+    else if (
+      await input.evaluate(
+        (el) =>
+          !el.closest("form") ||
+          !!el.closest(
+            '[data-testid=stChatInput],form[aria-label*="chat" i],form.chat-form',
+          ),
+      )
     )
-  )
-    await input.press("Enter", { timeout: 3000 });
-  else throw Error("nochat");
-  await button.dispose();
-  await input.dispose();
+      await input.press("Enter", { timeout: 12000 });
+    else throw Error("nochat");
+    await button.dispose();
+    await input.dispose();
+  });
+  const sent = performance.now();
   let last = "",
     since = 0,
     ms = 0;
-  while (performance.now() - start < 36000) {
+  while (performance.now() - sent < 60000) {
     await wait(350, undefined, { signal });
     const now = await page.evaluate(messages);
     const reply = now.at(-1);
@@ -230,7 +290,9 @@ async function ask(page, prompt, signal) {
   throw Error("unreadable");
 }
 export async function runPlan(page, plan, emit, signal) {
-  await composer(page, 12000).then((x) => x.dispose());
+  emit({ state: "finding" });
+  await step("webinput", () => composer(page, 50000).then((x) => x.dispose()));
+  const seen = new Map();
   for (const t of plan) {
     signal.throwIfAborted();
     emit({ checking: t.id });
@@ -247,12 +309,14 @@ export async function runPlan(page, plan, emit, signal) {
         t.first ??
         "Remember the test code {code} for this chat only. Reply ACK."
       ).replace("{code}", code);
-      prior = (await ask(page, first, signal)).ms;
+      prior = (await step("webread", () => ask(page, first, signal))).ms;
       question =
         t.second ??
         "What test code did I just give you? Reply with only that code.";
     }
-    const { reply, ms } = await ask(page, question, signal);
+    const { reply, ms } = await step("webread", () =>
+      ask(page, question, signal),
+    );
     const budget =
       t.group === "budget" ? { limitMs: 10000, limitUsd: 0.01 } : {};
     const duration = ms + prior;
@@ -261,7 +325,12 @@ export async function runPlan(page, plan, emit, signal) {
         id: t.id,
         ms: duration,
         ...budget,
-        ...grade(t, reply, {}, { ms: duration, code, ...budget }),
+        ...diagnoseReply(
+          t,
+          reply,
+          grade(t, reply, {}, { ms: duration, code, ...budget }),
+          seen,
+        ),
       },
     });
   }
@@ -270,37 +339,47 @@ export async function browse(url, plan, emit, signal) {
   const gate = await tunnel(url.hostname, signal);
   let browser;
   try {
-    browser = await firefox.launch({
-      headless: true,
-      timeout: 20000,
-      proxy: { server: gate.server },
-      env: { HOME: "/tmp", PATH: process.env.PATH, LANG: "C.UTF-8" },
-      firefoxUserPrefs: {
-        "network.proxy.allow_hijacking_localhost": true,
-        "network.proxy.no_proxies_on": "",
-        "network.http.http3.enable": false,
-        "network.dns.disablePrefetch": true,
-        "network.prefetch-next": false,
-        "network.trr.mode": 5,
-        "media.peerconnection.enabled": false,
-        "webgl.disabled": true,
-        "dom.push.enabled": false,
-        "dom.serviceWorkers.enabled": false,
-        "network.proxy.failover_direct": false,
-      },
-    });
+    emit({ state: "launching" });
+    browser = await step("webstart", () =>
+      startup(
+        (attempt) =>
+          firefox.launch({
+            headless: true,
+            timeout: attempt ? 75000 : 45000,
+            proxy: { server: gate.server },
+            env: { HOME: "/tmp", PATH: process.env.PATH, LANG: "C.UTF-8" },
+            firefoxUserPrefs: {
+              "network.proxy.allow_hijacking_localhost": true,
+              "network.proxy.no_proxies_on": "",
+              "network.http.http3.enable": false,
+              "network.dns.disablePrefetch": true,
+              "network.prefetch-next": false,
+              "network.trr.mode": 5,
+              "media.peerconnection.enabled": false,
+              "webgl.disabled": true,
+              "dom.push.enabled": false,
+              "dom.serviceWorkers.enabled": false,
+              "network.proxy.failover_direct": false,
+            },
+          }),
+        signal,
+        emit,
+      ),
+    );
     signal.throwIfAborted();
     signal.addEventListener("abort", () => browser.close().catch(() => {}), {
       once: true,
     });
-    const context = await browser.newContext({
-      acceptDownloads: false,
-      serviceWorkers: "block",
-      permissions: [],
-      viewport: { width: 1200, height: 850 },
-    });
-    const page = await context.newPage();
-    page.setDefaultTimeout(5000);
+    const context = await step("webstart", () =>
+      browser.newContext({
+        acceptDownloads: false,
+        serviceWorkers: "block",
+        permissions: [],
+        viewport: { width: 1200, height: 850 },
+      }),
+    );
+    const page = await step("webstart", () => context.newPage());
+    page.setDefaultTimeout(15000);
     context.on("page", (p) => {
       if (p !== page) p.close().catch(() => {});
     });
@@ -321,10 +400,14 @@ export async function browse(url, plan, emit, signal) {
           ["fetch", "xhr"].includes(req.resourceType()));
       await (ok ? route.continue() : route.abort()).catch(() => {});
     });
-    const response = await page.goto(url.href, {
-      waitUntil: "domcontentloaded",
-      timeout: 31000,
-    });
+    emit({ state: "loading" });
+    // Don't block chat detection on unrelated page assets or deferred scripts.
+    const response = await step("webnav", () =>
+      page.goto(url.href, {
+        waitUntil: "commit",
+        timeout: 95000,
+      }),
+    );
     if ([401, 403].includes(response?.status())) throw Error("login");
     if (
       !response?.ok() ||

@@ -299,3 +299,31 @@ class GatewayTest(unittest.TestCase):
         exchange.side_effect = [(200, {"allowRelay": False})]
         self.assertEqual(self.send(query, "/v1/discover")[0], 422)
         self.assertFalse(app.relay.RUNS)
+
+    def test_nullable_sessions_without_guessing_other_types(self):
+        from gateway.discovery import candidates
+
+        schema = self.schema()
+        fields = schema["components"]["schemas"]["Ask"]["properties"]
+        for declaration, valid in [
+            ({"anyOf": [{"type": "string"}, {"type": "null"}]}, True),
+            ({"type": ["null", "string"]}, True),
+            ({"anyOf": [{"type": "integer"}, {"type": "string"}]}, False),
+            ({"anyOf": [{"type": "string", "enum": ["a"]}, {"type": "null"}]}, False),
+            ({"type": "string", "readOnly": True}, False),
+        ]:
+            fields["conversation_id"] = declaration
+            self.assertEqual(candidates(schema)[0]["session"], "conversation_id" if valid else None)
+
+    def test_relay_distinguishes_nested_answer_from_status(self):
+        spec = {"format": "json"}
+        for body in [
+            {"data": {"answer": "BLUE"}},
+            {"result": {"reply": "BLUE"}},
+            {"choices": [{"message": {"content": "BLUE"}}]},
+        ]:
+            body.update(message="received", internal="private")
+            self.assertEqual(app.relay.output(body, spec), {"answer": "BLUE"})
+            self.assertEqual(
+                app.relay.output(body, spec | {"reply": "message"}), {"answer": "received"}
+            )
