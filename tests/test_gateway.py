@@ -218,3 +218,84 @@ class GatewayTest(unittest.TestCase):
         self.assertEqual([m["role"] for m in history], ["user", "assistant", "user"])
         app.relay.RUNS[spec["ticket"]]["expires"] = 0
         self.assertEqual(self.send(request, "/v1/probe")[0], 410)
+
+    @staticmethod
+    def schema():
+        request = {
+            "type": "object",
+            "properties": {"query": {"type": "string"}, "conversation_id": {"type": "string"}},
+            "required": ["query"],
+        }
+        operation = {
+            "requestBody": {
+                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Ask"}}}
+            },
+            "responses": {"200": {"content": {"application/json": {}}}},
+        }
+        return {
+            "openapi": "3.1.0",
+            "components": {"schemas": {"Ask": request}},
+            "paths": {"/v1/ask": {"post": operation}},
+        }
+
+    @patch("gateway.relay.exchange")
+    def test_documented_public_route(self, exchange):
+        query = dict(origin="https://agent.example.org", depth="quick", inspect="site")
+        exchange.side_effect = [
+            (404, {}),
+            (200, self.schema()),
+            (200, {"result": {"answer": "hello"}}),
+        ]
+        status, spec = self.send(query, "/v1/discover")
+        self.assertEqual(status, 200)
+        self.assertEqual(spec["source"], "openapi")
+        self.assertEqual(spec["endpoint"], "/v1/ask")
+        self.assertEqual(exchange.call_count, 2)
+        self.assertEqual(exchange.call_args.args, ("agent.example.org", "/openapi.json"))
+        probe = dict(ticket=spec["ticket"], id="custom", code="", turn=1)
+        self.assertEqual(self.send(probe, "/v1/probe"), (200, {"answer": "hello"}))
+        host, path, payload = exchange.call_args.args
+        self.assertEqual((host, path), ("agent.example.org", "/v1/ask"))
+        self.assertEqual(payload["query"], "Hello")
+        self.assertIn("conversation_id", payload)
+
+    def test_avoid_unrelated_private_ambiguous_operations(self):
+        from gateway.discovery import candidates
+
+        schema = self.schema()
+        op = schema["paths"]["/v1/ask"]["post"]
+        for change in (
+            {"security": [{"key": []}]},
+            {"servers": [{"url": "https://other.example.org"}]},
+            {"parameters": [{"name": "token"}]},
+            {"deprecated": True},
+        ):
+            self.assertFalse(candidates(schema | {"paths": {"/chat": {"post": op | change}}}))
+        for path in (
+            "/pay",
+            "//other.example.org",
+            "/api/agent?send=true",
+            "/api/chat/../../admin",
+        ):
+            self.assertFalse(candidates(schema | {"paths": {path: {"post": op}}}))
+        self.assertFalse(candidates(schema | {"security": [{"key": []}]}))
+        schema["components"]["schemas"]["Ask"]["required"].append("dataset")
+        self.assertFalse(candidates(schema))
+        op["requestBody"]["content"]["application/json"]["schema"]["$ref"] = (
+            "https://example.org/ref"
+        )
+        self.assertFalse(candidates(schema))
+
+    @patch("gateway.relay.exchange")
+    def test_site_classification_without_forwarding(self, exchange):
+        query = dict(origin="https://agent.example.org", depth="full", inspect="site")
+        doc = self.schema()
+        doc["paths"]["/api/chat"] = doc["paths"]["/v1/ask"]
+        for response in ((200, doc), (404, {}), (415, {"kind": "page"})):
+            exchange.side_effect = [(404, {}), response, (415, {"kind": "page"})]
+            self.assertEqual(self.send(query, "/v1/discover"), (200, {"source": "page"}))
+        self.assertFalse(app.relay.RUNS)
+        self.assertTrue(all(len(c.args) == 2 for c in exchange.call_args_list))
+        exchange.side_effect = [(200, {"allowRelay": False})]
+        self.assertEqual(self.send(query, "/v1/discover")[0], 422)
+        self.assertFalse(app.relay.RUNS)

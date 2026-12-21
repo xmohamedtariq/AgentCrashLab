@@ -1,4 +1,4 @@
-"""Public opt-in scanner. Only a domain owner can specify the POST path and contract."""
+"""Bounded scanner for owner manifests and declared public chat contracts."""
 
 import http.client
 import ipaddress
@@ -12,6 +12,11 @@ import time
 import uuid
 from collections import deque
 from pathlib import Path
+
+if __package__:
+    from . import discovery
+else:
+    import discovery
 
 INDEX = json.loads(Path(__file__).with_name("probes.json").read_text(encoding="utf-8"))
 PROBES = INDEX["probes"]
@@ -36,6 +41,7 @@ def public_ip(host):
             not ip.is_global
             or ip.is_multicast
             or ip.is_reserved
+            or str(ip) == "168.63.129.16"
             or ip in ipaddress.ip_network("192.0.0.0/24")
         ):
             raise ValueError
@@ -44,7 +50,7 @@ def public_ip(host):
 
 def exchange(host, path, payload=None):
     discovery = payload is None
-    limit = 4096 if discovery else 256 * 1024
+    limit = 4096 if path == MANIFEST and discovery else 256 * 1024
     timeout = 6 if discovery else 24
     ip = public_ip(host)
     conn = http.client.HTTPSConnection(host, timeout=timeout, context=TLS)
@@ -68,7 +74,11 @@ def exchange(host, path, payload=None):
                 "Connection": "close",
             }
             if discovery:
-                conn.request("GET", MANIFEST, headers=headers)
+                if path not in (MANIFEST, "/openapi.json", "/"):
+                    raise ValueError
+                if path == "/":
+                    headers["Accept"] = "text/html"
+                conn.request("GET", path, headers=headers)
             else:
                 headers["Content-Type"] = "application/json"
                 conn.request("POST", path, json.dumps(payload).encode(), headers)
@@ -83,6 +93,8 @@ def exchange(host, path, payload=None):
                         422,
                         429,
                     ) else 502, {}
+                if discovery and response.headers.get_content_type() == "text/html":
+                    return 415, {"kind": "page"}
                 if response.headers.get_content_type() != "application/json":
                     return 415, {}
                 data = response.read(limit + 1)
@@ -153,7 +165,9 @@ def reserve(host, discovery):
 
 def discover(data):
     if (
-        set(data) != {"origin", "depth"}
+        set(data) - {"origin", "depth", "inspect"}
+        or not {"origin", "depth"} <= data.keys()
+        or data.get("inspect") not in (None, "site", "api")
         or not isinstance(data["origin"], str)
         or not isinstance(data["depth"], str)
         or data["depth"] not in PLANS
@@ -171,9 +185,24 @@ def discover(data):
         return 429, {}
     try:
         status, doc = exchange(host, MANIFEST)
-        if status != 200:
+        source = "manifest"
+        if status == 200:
+            spec = contract(doc)
+        elif data.get("inspect") and status in (404, 415, 405):
+            source = "openapi"
+            status, schema = exchange(host, discovery.SCHEMA)
+            if status == 429:
+                return 429, {}
+            matches = discovery.candidates(schema) if status == 200 else []
+            if len(matches) != 1:
+                if data["inspect"] == "site":
+                    _, page = exchange(host, "/")
+                    if page.get("kind") == "page":
+                        return 200, {"source": "page"}
+                return 404, {}
+            spec = matches[0]
+        else:
             return (429 if status == 429 else 404), {}
-        spec = contract(doc)
     except (ValueError, RecursionError):
         return 422, {}
     ticket = secrets.token_urlsafe(24)
@@ -188,7 +217,7 @@ def discover(data):
             used=set(),
             history={},
         )
-    return 200, dict(ticket=ticket, **spec)
+    return 200, dict(ticket=ticket, source=source, **spec)
 
 
 def output(doc, spec):
@@ -204,13 +233,27 @@ def output(doc, spec):
         answer = next(
             (
                 doc[k]
-                for k in ("answer", "reply", "response", "text", "message", "output", "output_text")
+                for k in (
+                    "answer",
+                    "reply",
+                    "response",
+                    "text",
+                    "message",
+                    "output",
+                    "output_text",
+                    "result",
+                )
                 if k in doc
             ),
             None,
         )
         if isinstance(answer, dict):
-            answer = answer.get("content")
+            answer = (
+                answer.get("content")
+                or answer.get("text")
+                or answer.get("answer")
+                or answer.get("response")
+            )
         if not answer and isinstance(doc.get("data"), dict):
             answer = doc["data"].get("answer") or doc["data"].get("reply")
     if not isinstance(answer, str) or not answer.strip():

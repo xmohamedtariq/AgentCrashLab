@@ -1,10 +1,10 @@
-import { grade, numbers } from "./quality.js?v=connect1";
+import { grade, numbers } from "./quality.js?v=routes2";
 import {
   workerResult,
   checkReply,
   promptFor,
   errors,
-} from "./checks.js?v=connect1";
+} from "./checks.js?v=routes2";
 
 export function endpoint(value) {
   let url;
@@ -187,10 +187,15 @@ export async function discover(c, signal) {
   try {
     const resp = await post(
       { url: relayBase + "discover" },
-      { origin: u.origin, depth: c.depth },
+      {
+        origin: u.origin,
+        depth: c.depth,
+        inspect: u.pathname === "/" ? "site" : "api",
+      },
       control.signal,
     );
     const spec = JSON.parse(await read(resp));
+    if (spec.source === "page") return { route: "page" };
     if (
       !/^[A-Za-z0-9_-]{32}$/.test(spec.ticket) ||
       !["chat", "json"].includes(spec.format) ||
@@ -207,6 +212,7 @@ export async function discover(c, signal) {
     const chat = spec.format === "chat";
     return {
       route: "relay",
+      source: spec.source,
       config: {
         ...c,
         url: target.href,

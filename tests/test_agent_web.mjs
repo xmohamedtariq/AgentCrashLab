@@ -452,6 +452,7 @@ test("discovery protects tokens, private paths and local URLs, and binds a relay
     assert.deepEqual(calls[0].body, {
       origin: "https://agent.example.org",
       depth: "quick",
+      inspect: "api",
     });
     const { config } = await discover(c, signal);
     const result = await execute(
@@ -475,4 +476,26 @@ test("discovery protects tokens, private paths and local URLs, and binds a relay
   } finally {
     globalThis.fetch = original;
   }
+});
+
+import { packet, parsePacket } from "../web/chat-review.js";
+test("chat batches omit the grading key, match by ID and reject ambiguous edits", () => {
+  const items = [
+    { id: "x", question: "alpha", reference: "secret" },
+    { id: "y", question: "beta" },
+  ];
+  assert.ok(!packet(items).includes("secret"));
+  assert.equal(parsePacket('[{"id":"y","answer":0}]', items).get("y"), "0");
+  assert.equal(
+    parsePacket('```json\n[{"id":"x","answer":"ok"}]\n```', items).get("x"),
+    "ok",
+  );
+  for (const raw of [
+    "not json",
+    "[]",
+    '[{"id":"x","answer":1},{"id":"x","answer":2}]',
+    '[{"id":"other","answer":"OK"}]',
+    '[{"id":"x","answer":" "}]',
+  ])
+    assert.throws(() => parsePacket(raw, items));
 });

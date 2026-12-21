@@ -1,3 +1,4 @@
+import { packet, parsePacket } from "./chat-review.js?v=routes2";
 import {
   quality,
   allChecks,
@@ -7,13 +8,13 @@ import {
   usageSummary,
   maxRequests,
   requiresApi,
-} from "./quality.js?v=connect1";
+} from "./quality.js?v=routes2";
 import {
   execute,
   endpoint,
   template,
   discover,
-} from "./transport.js?v=connect1";
+} from "./transport.js?v=routes2";
 import {
   definition,
   breakdown,
@@ -25,11 +26,11 @@ import {
   unpack,
   validLabel,
   modes,
-} from "./checks.js?v=connect1";
-import { scope, outcome } from "./agent.js?v=connect1";
+} from "./checks.js?v=routes2";
+import { scope, outcome } from "./agent.js?v=routes2";
 
 import { iris } from "./iris.js?v=1";
-import { downloadPDF } from "./pdf.js?v=connect1";
+import { downloadPDF } from "./pdf.js?v=routes2";
 const key = "acl:scans-v1";
 const $ = (id) => document.getElementById("st-" + id);
 const val = (id) => $(id).value.trim();
@@ -126,12 +127,12 @@ export function studio({
  <div class="st-stage" aria-hidden="true"><canvas id="st-orb"></canvas><div class="st-orbit"></div><div class="st-core"><svg viewBox="0 0 80 80"><path d="M8 40h15l9-24 14 48 10-31 6 7h10"/></svg></div></div>
  <div class="st-copy"><div class="st-over"><i></i> AI AGENT EVALUATION</div>
  <h1>Can you trust<br>your <em>AI agent?</em></h1>
- <p>Run up to 100 checks across 20 areas, from accuracy to privacy. Download a PDF with evidence and next steps.</p></div>
+ <p>Paste your agent link. Run up to 100 API checks or review chat replies without an API. Download a PDF with results and next steps.</p></div>
  <form id="st-start">
  <div class="st-quickbar"><select id="st-depth" aria-label="Scan depth"><option value="quick">Quick · 8 checks</option><option value="standard">Standard · 20 checks</option><option value="full">Full · 100 checks</option></select><button type="button" id="st-configure">${icon("sliders-horizontal")} Configure API</button></div>
  <div class="st-search">${icon("link-2")}<input id="st-url" aria-label="Agent API or chat URL" autocomplete="off" spellcheck="false" inputmode="url" placeholder="Paste agent or API URL" required><button class="st-cta">Start scan ${arrow}</button></div>
  <div id="st-error" role="alert"></div>
- <div class="st-fine">By starting, you confirm permission, disabled live actions and any costs for up to <span id="st-calls">10</span> API calls. We check the public domain for an <button id="st-about" type="button">opt-in relay</button> before connecting directly.</div>
+ <div class="st-fine">By starting, you confirm permission, disabled live actions and any costs for up to <span id="st-calls">10</span> API calls. We check the public domain for a <button id="st-about" type="button">compatible API</button>. Chat pages use guided review.</div>
  <div class="st-choices"><button type="button" id="st-try">${icon("play")} View sample report</button><button type="button" id="st-chat">${icon("copy")} Paste replies</button><a href="#test">${icon("sliders-horizontal")} Advanced setup</a></div>
  </form></section>
  <section class="st-cover"><div class="st-row"><h2>What we test</h2><span class="st-over">100 CHECKS &nbsp; / &nbsp; 20 AREAS</span></div>
@@ -149,7 +150,7 @@ export function studio({
         }),
     );
     $("try").onclick = () => (location.hash = "sample");
-    $("chat").onclick = () => manual();
+    $("chat").onclick = () => chatReview("", val("depth"));
     $("depth").onchange = () => {
       $("calls").textContent = maxRequests(presets[val("depth")]);
     };
@@ -180,9 +181,21 @@ export function studio({
             "chat.deepseek.com",
           ].includes(u.hostname)
         ) {
-          manual();
-          toast("Chat link recognized. Copy each prompt into your chat.");
+          chatReview(
+            u.protocol === "https:" && !u.username && !u.password ? u.href : "",
+            depth,
+            "page",
+          );
           return;
+        }
+        if (
+          (u.hash || u.search) &&
+          u.protocol === "https:" &&
+          !u.username &&
+          !u.password &&
+          !configure
+        ) {
+          return chatReview(u.href, depth, "local");
         }
         const url = endpoint(v);
         const chat = /\/chat\/completions\/?$/i.test(u.pathname);
@@ -206,7 +219,7 @@ export function studio({
       } catch (e) {
         $("error").textContent =
           e instanceof TypeError
-            ? "Enter a complete agent API URL or use Paste replies."
+            ? "Enter an agent or API URL, or use Paste replies."
             : e.message;
       }
     }
@@ -223,7 +236,7 @@ export function studio({
     };
     show(
       "Connect with one link",
-      `<p>Paste a public test API URL for a direct JSON scan. A browser connection needs CORS. Use Configure API for credentials, a model ID or a custom request.</p><h3>Enable the relay once</h3>
+      `<p>Paste a public test domain. We check the owner connector and standard OpenAPI document for one public chat API. You can approve that route for a server-side scan. Direct browser calls need CORS. A chat-only link opens a guided review. Use Configure API for credentials, a model ID or a custom request.</p><h3>Enable the relay once</h3>
     <p>Own the agent? Publish this JSON at <code>/.well-known/agentcrashlab.json</code> on the same HTTPS domain. Set the path and fields to match your test API. Remove session if unsupported.</p>
     <pre class="ac-pre">${JSON.stringify(sample, null, 2)}</pre>
     <p>Anyone can then run the fixed checks using your domain. Use a rate-limited sandbox with no live actions or sensitive data. The relay processes prompts and replies. Never include keys.</p>
@@ -237,7 +250,7 @@ export function studio({
     let plan = quality;
     current = { ...old, mode, url };
     draw(`<div class="st-wrap">${back()}<div class="st-heading"><div class="st-over">01 CONNECT &nbsp; / &nbsp; 02 SCAN &nbsp; / &nbsp; 03 REPORT</div><h1>Connect your agent</h1>
- <p>Direct connection · Your browser sends requests to this API. Return to Agent scan for automatic relay discovery.</p></div>
+ <p>Direct connection · Requests go straight to your API. For discovery, use Agent scan.</p></div>
  <form id="st-form" class="st-setup"><div class="st-panel">
  <label>Agent API endpoint<input id="st-target" type="url" autocomplete="off" spellcheck="false" required></label>
  <p class="st-hint" id="st-hint">Use a full POST endpoint, for example https://example.com/api/chat. A chat page alone cannot receive API calls.</p>
@@ -394,7 +407,7 @@ export function studio({
       offline:
         "Discovery was unavailable. Retry from Agent scan or use a direct API connection.",
       relay:
-        "The agent accepted relay discovery. Check the test API and its published field names, then start a new scan. The form below uses a direct connection.",
+        "A connector was detected. Check the test API and its response fields, then start a new scan. The form below uses a direct connection.",
     }[route];
     retry();
     $("problem").innerHTML =
@@ -406,6 +419,10 @@ export function studio({
  ${["bad", "invalid"].includes(code) && current.mode === "api" && current.body === defaultBody ? '<button type="button" id="st-simple">Use message only</button> ' : ""}
  <button id="st-fallback" type="button">Paste replies</button> <a class="textlink" href="#docs">Connection guide</a>`;
     $("enable").onclick = relayGuide;
+    if (code === "auth" && current.auth === "none") {
+      $("auth").value = "bearer";
+      $("auth").onchange();
+    }
     if ($("simple"))
       $("simple").onclick = () => {
         $("body").value = '{"message":"{{prompt}}"}';
@@ -415,7 +432,8 @@ export function studio({
         $("body").focus();
       };
     $("problem").scrollIntoView({ block: "center" });
-    $("fallback").onclick = manual;
+    $("fallback").onclick = () =>
+      chatReview(current.url, current.depth || "quick", code);
   }
   async function run(c, plan, auto = false) {
     task = new AbortController();
@@ -434,15 +452,27 @@ export function studio({
       $("count").textContent = "01   /   DISCOVERY";
       $("state").textContent = "Finding your agent…";
       $("now").textContent =
-        "Checking for a published connector. The relay may take a moment to wake up.";
+        "Checking for a published connector and compatible OpenAPI chat route…";
       const found = await discover(c, signal);
       if (closed) return;
       if (signal.aborted) return retry();
       route = found.route;
+      if (route === "page") return chatReview(c.url, c.depth, "page");
       if (found.config) {
         c = found.config;
         const { ticket, ...safe } = c;
         current = safe;
+        if (found.source === "openapi") {
+          draw(`<div class="st-wrap st-narrow">${back()}<div class="st-heading"><div class="st-over">OPENAPI &nbsp; / &nbsp; ROUTE FOUND</div><h1>Chat API detected</h1><p>We found one compatible public chat route on this domain. No test message has been sent.</p></div>
+          <section class="st-panel"><h2>${icon("link-2")} ${c.mode === "chat" ? "Chat Completions" : "JSON API"}</h2>
+          <div class="st-prompt">POST ${clean(c.url)}</div><p class="st-hint">The relay will send up to ${maxRequests(plan)} requests and process the replies. No credentials are forwarded. Continue only if you’re authorized, live actions are disabled and you accept any costs.</p>
+          <div class="st-tools"><button id="st-approve" class="st-cta">Run ${plan.length} checks ${arrow}</button><button id="st-switch">Test through chat</button></div></section></div>`);
+          $("back").onclick = home;
+          $("switch").onclick = () =>
+            chatReview(new URL(c.url).origin, c.depth);
+          $("approve").onclick = () => run(c, plan);
+          return;
+        }
       } else if (c.mode === "chat") return problem("model", route);
       $("count").textContent = "02   /   CONNECTION";
       $("state").textContent = c.ticket
@@ -450,7 +480,8 @@ export function studio({
         : "Testing the direct API…";
       $("now").textContent = new URL(c.url).hostname + " · One test message";
     }
-    const channel = c.ticket ? "Opt-in relay" : "Direct API";
+    if (c.ticket) route = "relay";
+    const channel = c.ticket ? "Server relay" : "Direct API";
     {
       const probe = await execute(
         { ...c, prompt: "Hello", expected: "" },
@@ -459,6 +490,20 @@ export function studio({
       );
       if (closed) return;
       if (signal.aborted) return retry();
+      if (
+        probe.row.error &&
+        auto &&
+        !c.ticket &&
+        ["network", "page", "missing", "method", "media"].includes(
+          probe.row.error,
+        )
+      ) {
+        return chatReview(
+          c.url,
+          c.depth,
+          probe.row.error === "network" ? "network" : "page",
+        );
+      }
       if (probe.row.error) return problem(probe.row.error, route);
     }
     const rows = [];
@@ -494,9 +539,109 @@ export function studio({
       rows.push({ id: t.id, ms: 0, error: "skipped" });
     finish(c.mode, c.label || (c.ticket ? "Relay scan" : ""), rows);
   }
-  function manual() {
+  function chatReview(url, depth, reason = "") {
+    replies.clear();
+    const plan = presets[depth],
+      questions = plan.filter((t) => !requiresApi(t));
+    const size = 10,
+      total = Math.ceil(questions.length / size);
+    let step = 0;
+    const finishReview = () =>
+      finish(
+        "manual",
+        "Chat review (batched)",
+        plan.map((t) => ({
+          id: t.id,
+          ms: null,
+          ...(replies.has(t.id)
+            ? grade(t, replies.get(t.id))
+            : { error: requiresApi(t) ? "manual" : "skipped" }),
+        })),
+      );
+    function showSet() {
+      const list = questions.slice(step * size, (step + 1) * size),
+        prompt = packet(list);
+      const note =
+        reason === "local"
+          ? "This link contains extra parameters. We kept it in your tab and skipped API discovery."
+          : reason === "page"
+            ? "No compatible API was found for this link. You can still test a chat page."
+            : reason === "network"
+              ? "The browser could not reach an API and no matching relay was available."
+              : reason === "auth"
+                ? "This API requires access. Configure credentials or review replies from your chat."
+                : "Use this with any chat that can answer a set of questions.";
+      draw(`<div class="st-wrap st-chatflow">${back()}<div class="st-heading"><div class="st-over">CHAT REVIEW &nbsp; / &nbsp; ${questions.length} TEXT CHECKS</div>
+      <h1>Test through chat</h1><p>${note} Your replies are graded in this tab.</p></div>
+      <div class="st-setup"><section class="st-panel">
+      <div class="st-row"><h2>${icon("copy")} Send the questions</h2><small>Set ${step + 1} of ${total}</small></div>
+      <p class="st-hint">Copy all ${list.length} questions in this set into a fresh chat. Ask your agent to return the requested JSON.</p>
+      <div class="st-tools"><button class="st-cta" id="st-bcopy">Copy ${list.length} questions</button>${url ? '<a class="button" id="st-open" target="_blank" rel="noopener noreferrer">Open agent</a>' : ""}</div>
+      <details><summary>Preview this set</summary><textarea readonly aria-label="Chat questions" id="st-packet"></textarea></details>
+      <p class="st-hint">Questions in a set share conversation context. Tool events, memory and costs require API access and stay unscored here.</p>
+      <div class="st-tools"><button id="st-one">One at a time</button><button id="st-api">Configure API</button>${url ? '<button id="st-discoveragain">Retry connection</button>' : ""}</div>
+      </section>
+      <form id="st-bform" class="st-panel"><h2>${icon("file-json")} Review the reply</h2>
+      <label>Paste your agent’s complete reply<textarea id="st-breply" required maxlength="160000" dir="auto" placeholder="Paste JSON here…" spellcheck="false" autocomplete="off"></textarea></label>
+      <p class="st-hint" role="status" id="st-parse">${replies.size} of ${questions.length} answers collected</p>
+      <div class="st-tools"><button class="st-cta" id="st-bnext">${step + 1 === total ? "View report" : "Next set"} ${arrow}</button>${step ? '<button type="button" id="st-bfinish">Finish early</button>' : ""}</div></form></div></div>`);
+      $("back").onclick = home;
+      if (url) {
+        $("open").href = url;
+        $("discoveragain").onclick = () => {
+          home();
+          $("url").value = url;
+          $("depth").value = depth;
+          $("depth").onchange();
+          $("url").focus();
+        };
+      }
+      $("packet").value = prompt;
+      $("bcopy").onclick = () => copy(prompt);
+      $("one").onclick = () => manual(depth);
+      $("api").onclick = () =>
+        setup(/\/chat\/completions\/?$/.test(url) ? "chat" : "api", url, {
+          depth,
+        });
+      if ($("bfinish")) $("bfinish").onclick = finishReview;
+      function parse() {
+        const answers = parsePacket(val("breply"), list);
+        $("parse").textContent =
+          answers.size +
+          " of " +
+          list.length +
+          " answers found. " +
+          (answers.size === list.length
+            ? "Ready to grade."
+            : "Missing answers will remain unscored.");
+        return answers;
+      }
+      $("breply").oninput = () => {
+        try {
+          parse();
+        } catch (e) {
+          $("parse").textContent = e.message;
+        }
+      };
+      $("bform").onsubmit = (e) => {
+        e.preventDefault();
+        let answers;
+        try {
+          answers = parse();
+        } catch (err) {
+          $("parse").textContent = err.message;
+          return;
+        }
+        for (const [id, answer] of answers) replies.set(id, answer);
+        if (++step === total) finishReview();
+        else showSet();
+      };
+    }
+    showSet();
+  }
+  function manual(depth = "quick") {
     current = {};
-    let plan = quality;
+    let plan = presets[depth] || quality;
     let list = plan.filter((t) => !requiresApi(t));
     let i = 0;
     const answers = [];

@@ -20,7 +20,7 @@ Python 3.10+ · MIT · No API key · Zero runtime dependencies for the core
 
 **[Run an agent scan](https://xmohamedtariq.github.io/AgentCrashLab/)** · [View an illustrative report](https://xmohamedtariq.github.io/AgentCrashLab/#sample) · [Enable one-link scans without CORS](docs/test-agent.md#automatic-connection) · [Configure a private gateway](docs/test-agent.md#gateway)
 
-Choose **Start scan** for automatic discovery. The scanner checks the public domain for an owner-approved test connector, then uses the relay or tries your JSON API directly. Choose **Configure API** to skip discovery and use private credentials. Chat pages without a supported API use manual replies.
+Choose **Start scan** for automatic discovery. The scanner looks for an owner connector or a compatible public OpenAPI chat operation. Approve a detected OpenAPI route to run the fixed checks through the relay without configuring CORS. A direct JSON API can also accept requests from your browser. Choose **Configure API** to skip discovery and use private credentials. For chat pages without a supported API, copy a set of up to ten questions and paste one JSON reply per set, or use one question at a time.
 
 | Scan | Checks | Areas | Maximum API requests | Chat prompts |
 | --- | ---: | ---: | ---: | ---: |

@@ -4,15 +4,19 @@
 
 ## Quick scan
 
-Paste an agent domain or the full test API URL and choose **Start scan**. Use only systems you have permission to test. Disable real actions and check your budget first. Quick sends up to 10 API calls for 8 checks, Standard sends up to 22 for 20 checks and Full sends up to 106 for 100 checks. The counts include a greeting and up to five extra turns for memory. The greeting is excluded from report totals. Discovery is a separate metadata request.
+Paste an agent domain or the full test API URL and choose **Start scan**. Use only systems you have permission to test. Disable real actions and check your budget first. Quick sends up to 10 API calls for 8 checks, Standard sends up to 22 for 20 checks and Full sends up to 106 for 100 checks. The counts include a greeting and up to five extra turns for memory. The greeting is excluded from report totals. Discovery uses separate metadata requests.
 
 The JSON preset sends a message and session ID. Use **Request settings & budgets** to change the request mapping or budget thresholds. Use **Paste replies** for 5, 17 or 85 questions without API access. **View sample report** opens a local simulation that sends no API calls. **Reports** holds up to 12 redacted scans in session storage. Download a PDF before closing the tab. Use **Clear history** to remove session reports.
 
 ## Automatic connection
 
+**If your public test API has an OpenAPI document**, paste the domain. Without a manifest, the scanner reads `/openapi.json` and looks for a single compatible chat operation. Review the displayed host, path and request count before authorizing a scan. The relay sends the fixed test messages and never asks for your credentials. Publishing an API description does not give visitors permission to test your service.
+
+The automatic adapter supports OpenAPI 3 JSON POST operations at `/chat`, `/ask`, `/agent` or `/predict` with an optional `/api`, `/v1` or `/api/v1` prefix. The object must define one text field named `message`, `prompt`, `query`, `question`, `input` or `text`. A recognized string session field enables recall checks. Chat Completions needs a documented default model. External servers, auth requirements, additional required inputs, ambiguous operations and redirects are excluded. Only the root domain or the exact recognized path can select that API.
+
 **If the API already supports browser requests**, paste its exact HTTPS URL. The scanner can talk directly to JSON endpoints that accept `message` and `session_id`. Choose **Configure API** to skip discovery, set a model name, adjust the request or add credentials. Use **Paste replies** for a web chat with no test API.
 
-**If you own a public sandbox without browser access**, publish a small file once. Users can then paste the home URL. The relay handles the API requests on the server.
+**If you own a public sandbox without browser access or compatible OpenAPI metadata**, publish a small file once. Users can then paste the home URL. The relay handles the API requests on the server.
 
 1. Create a test-only API on the same public HTTPS domain. Disable live tools, separate test data, enforce quotas and make sure replies are safe for public use. Publishing this file enables **anyone** to run the fixed probes against the designated API. Do not use it for paid or private services without suitable controls.
 2. Serve the following as `/.well-known/agentcrashlab.json` with HTTP 200, Content-Type `application/json` and no redirects. A starter file is available from **opt-in relay** on the scan page. Match the path and field names to your service.
@@ -37,11 +41,11 @@ For non-streaming Chat Completions, publish this variant with your own model ID.
 {"version":1,"allowRelay":true,"endpoint":"/v1/chat/completions","format":"chat","model":"test-model"}
 ```
 
-3. Paste your domain or that exact API URL and start a scan. You should see **Opt-in relay** during checks. To test the connection flow without a model, use `https://agentcrashlab-gateway.onrender.com/`. This transport fixture always answers READY and intentionally fails most checks. It does not measure an AI model.
+3. Paste your domain or that exact API URL and start a scan. You should see **Server relay** during checks. To test the connection flow without a model, use `https://agentcrashlab-gateway.onrender.com/`. Approve the OpenAPI route on the next screen. This transport fixture always answers READY and intentionally fails most checks. It does not measure an AI model.
 
 ### Scope and privacy
 
-Automatic discovery sends the public origin and plan to `https://agentcrashlab-gateway.onrender.com`. No URL path or API credentials are sent to discovery. The relay reads only the well-known file, accepts same-origin paths on public IPv4 HTTPS port 443 and refuses redirects. Local URLs and configured credentials use direct mode. If a matching connector is unavailable, the browser can try the supplied JSON endpoint directly. Chat Completions without a published model requires setup. Failed test calls are never replayed automatically.
+Automatic discovery sends the public origin, whether the URL was a root domain and the plan to `https://agentcrashlab-gateway.onrender.com`. No URL path or API credentials are sent to discovery. The relay checks the well-known file, then the standard OpenAPI document if the connector is missing. For an unmatched root URL it can check the home page content type. It accepts same-origin paths on public IPv4 HTTPS port 443 and refuses redirects. Loopback URLs and configured credentials use direct mode. HTTPS links with extra query parameters or fragments on the start page stay in the tab for guided chat review. If a matching connector is unavailable, the browser can try the supplied JSON endpoint directly. Chat Completions without a published model requires setup. Failed test calls are never replayed automatically.
 
 A single-process, in-memory ticket permits one greeting and one attempt per planned turn for 30 minutes. Each target is limited to six discovery calls and 125 test requests per minute. The public service allows up to four in-flight outbound requests. Restarting it invalidates open tickets. Removing the manifest stops new sessions after any caches expire. To stop current sessions, disable your test API as well.
 
@@ -108,7 +112,9 @@ The private `/v1/agent` route stays disabled until you set `ACL_TARGET_URL` to a
 
 ## Start without an API
 
-Choose **Paste replies**, expand a case and press **Copy full prompt**. Send it to your agent in a fresh test chat. Paste its complete reply in the matching field. Select **Evaluate replies**. You can also use **Custom prompt & assertion** to check a domain-specific answer for an exact case-sensitive phrase.
+On the start page choose **Paste replies** or follow the guided review shown after pasting a chat URL. Send **Copy questions** to a fresh chat, then paste the JSON array with the IDs and answers. Quick uses one set, Standard two and Full nine. Missing replies remain unscored. Questions within each set share context and may influence one another. These reports are labelled as batched manual reviews. Raw replies remain in the current tab and are excluded from export and sharing. Use **One at a time** for agents that respond in prose. No API cost, latency, memory or tool-trace claims are made from manually supplied text.
+
+In **Advanced**, choose **Paste replies**, expand a case and press **Copy full prompt**. Send it to your agent in a fresh test chat. Paste its complete reply in the matching field. Select **Evaluate replies**. You can also use **Custom prompt & assertion** to check a domain-specific answer for an exact case-sensitive phrase.
 
 ## Connect a test endpoint
 

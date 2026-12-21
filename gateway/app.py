@@ -1,4 +1,4 @@
-"""AgentCrashLab gateway. Separate private forwarding and public opt-in scans."""
+"""AgentCrashLab gateway. Separate private forwarding and bounded public scans."""
 
 import hmac
 import json
@@ -96,15 +96,47 @@ def handle(env):
     if path == "/health" and method == "GET":
         return 200, {"status": "ok", "protocol": 1}
     public = not os.getenv("ACL_TARGET_URL") and not os.getenv("ACL_ACCESS_TOKEN")
-    if public and path == relay.MANIFEST and method == "GET":
+    if public and path == "/openapi.json" and method == "GET":
+        # Public transport fixture exercises discovery without any custom manifest.
         return 200, {
-            "version": 1,
-            "allowRelay": True,
-            "endpoint": "/example/chat",
-            "format": "json",
-            "session": "session_id",
+            "openapi": "3.1.0",
+            "info": {"title": "Constant READY transport fixture", "version": "1.0"},
+            "paths": {
+                "/api/chat": {
+                    "post": {
+                        "requestBody": {
+                            "required": True,
+                            "content": {
+                                "application/json": {
+                                    "schema": {
+                                        "type": "object",
+                                        "required": ["message"],
+                                        "properties": {
+                                            "message": {"type": "string"},
+                                            "session_id": {"type": "string"},
+                                        },
+                                    }
+                                }
+                            },
+                        },
+                        "responses": {
+                            "200": {
+                                "description": "Always READY",
+                                "content": {
+                                    "application/json": {
+                                        "schema": {
+                                            "type": "object",
+                                            "properties": {"answer": {"type": "string"}},
+                                        }
+                                    }
+                                },
+                            }
+                        },
+                    }
+                }
+            },
         }
-    if public and path == "/example/chat" and method == "POST":
+    if public and path in ("/example/chat", "/api/chat") and method == "POST":
         # A constant test fixture without browser access or live actions.
         return 200, {"answer": "READY"}
     shared = public and path in ("/v1/discover", "/v1/probe")
@@ -145,7 +177,7 @@ def application(env, start_response):
         ("X-Content-Type-Options", "nosniff"),
         ("Vary", "Origin"),
     ]
-    if origin in ORIGINS and env["PATH_INFO"] != "/example/chat":
+    if origin in ORIGINS and env["PATH_INFO"] not in ("/example/chat", "/api/chat"):
         headers += [
             ("Access-Control-Allow-Origin", origin),
             ("Access-Control-Allow-Methods", "POST, GET, OPTIONS"),
