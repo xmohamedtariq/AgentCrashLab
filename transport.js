@@ -1,10 +1,10 @@
-import { grade, numbers } from "./quality.js?v=routes2";
+import { grade, numbers } from "./quality.js?v=webchat1";
 import {
   workerResult,
   checkReply,
   promptFor,
   errors,
-} from "./checks.js?v=routes2";
+} from "./checks.js?v=webchat1";
 
 export function endpoint(value) {
   let url;

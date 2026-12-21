@@ -1,4 +1,5 @@
-import { packet, parsePacket } from "./chat-review.js?v=routes2";
+import { scanPage, publicPage } from "./browser-scan.js?v=webchat1";
+import { packet, parsePacket } from "./chat-review.js?v=webchat1";
 import {
   quality,
   allChecks,
@@ -8,13 +9,13 @@ import {
   usageSummary,
   maxRequests,
   requiresApi,
-} from "./quality.js?v=routes2";
+} from "./quality.js?v=webchat1";
 import {
   execute,
   endpoint,
   template,
   discover,
-} from "./transport.js?v=routes2";
+} from "./transport.js?v=webchat1";
 import {
   definition,
   breakdown,
@@ -26,11 +27,11 @@ import {
   unpack,
   validLabel,
   modes,
-} from "./checks.js?v=routes2";
-import { scope, outcome } from "./agent.js?v=routes2";
+} from "./checks.js?v=webchat1";
+import { scope, outcome } from "./agent.js?v=webchat1";
 
 import { iris } from "./iris.js?v=1";
-import { downloadPDF } from "./pdf.js?v=routes2";
+import { downloadPDF } from "./pdf.js?v=webchat1";
 const key = "acl:scans-v1";
 const $ = (id) => document.getElementById("st-" + id);
 const val = (id) => $(id).value.trim();
@@ -127,12 +128,12 @@ export function studio({
  <div class="st-stage" aria-hidden="true"><canvas id="st-orb"></canvas><div class="st-orbit"></div><div class="st-core"><svg viewBox="0 0 80 80"><path d="M8 40h15l9-24 14 48 10-31 6 7h10"/></svg></div></div>
  <div class="st-copy"><div class="st-over"><i></i> AI AGENT EVALUATION</div>
  <h1>Can you trust<br>your <em>AI agent?</em></h1>
- <p>Paste your agent link. Run up to 100 API checks or review chat replies without an API. Download a PDF with results and next steps.</p></div>
+ <p>Paste a public chat or API link. We test your agent across 20 areas and turn the results into a PDF report.</p></div>
  <form id="st-start">
- <div class="st-quickbar"><select id="st-depth" aria-label="Scan depth"><option value="quick">Quick · 8 checks</option><option value="standard">Standard · 20 checks</option><option value="full">Full · 100 checks</option></select><button type="button" id="st-configure">${icon("sliders-horizontal")} Configure API</button></div>
+ <div class="st-quickbar"><select id="st-depth" aria-label="Scan depth"><option value="quick">Quick · 8 checks</option><option value="standard">Standard · 20 checks</option><option value="full" selected>Full · 100 checks</option></select><button type="button" id="st-configure">${icon("sliders-horizontal")} Configure API</button></div>
  <div class="st-search">${icon("link-2")}<input id="st-url" aria-label="Agent API or chat URL" autocomplete="off" spellcheck="false" inputmode="url" placeholder="Paste agent or API URL" required><button class="st-cta">Start scan ${arrow}</button></div>
  <div id="st-error" role="alert"></div>
- <div class="st-fine">By starting, you confirm permission, disabled live actions and any costs for up to <span id="st-calls">10</span> API calls. We check the public domain for a <button id="st-about" type="button">compatible API</button>. Chat pages use guided review.</div>
+ <div class="st-fine">Start only with permission and live actions disabled. Up to <span id="st-calls">106</span> test messages may incur costs. Our <button id="st-about" type="button">scanner</button> processes the public URL and replies. Never paste a private link.</div>
  <div class="st-choices"><button type="button" id="st-try">${icon("play")} View sample report</button><button type="button" id="st-chat">${icon("copy")} Paste replies</button><a href="#test">${icon("sliders-horizontal")} Advanced setup</a></div>
  </form></section>
  <section class="st-cover"><div class="st-row"><h2>What we test</h2><span class="st-over">100 CHECKS &nbsp; / &nbsp; 20 AREAS</span></div>
@@ -172,30 +173,20 @@ export function studio({
               : "https://") + v;
         const u = new URL(v);
         if (
-          [
-            "chatgpt.com",
-            "chat.openai.com",
-            "claude.ai",
-            "gemini.google.com",
-            "copilot.microsoft.com",
-            "chat.deepseek.com",
-          ].includes(u.hostname)
-        ) {
-          chatReview(
-            u.protocol === "https:" && !u.username && !u.password ? u.href : "",
-            depth,
-            "page",
-          );
-          return;
-        }
-        if (
-          (u.hash || u.search) &&
+          !configure &&
           u.protocol === "https:" &&
           !u.username &&
-          !u.password &&
-          !configure
+          !u.password
         ) {
-          return chatReview(u.href, depth, "local");
+          for (const key of [...u.searchParams.keys()])
+            if (/^utm_|^(?:fbclid|gclid)$/i.test(key))
+              u.searchParams.delete(key);
+          if (u.hash === "#chat") u.hash = "";
+          if (u.search || u.hash)
+            throw Error(
+              "Remove private parameters and fragments. Paste the public chat URL only.",
+            );
+          v = u.href;
         }
         const url = endpoint(v);
         const chat = /\/chat\/completions\/?$/i.test(u.pathname);
@@ -236,7 +227,7 @@ export function studio({
     };
     show(
       "Connect with one link",
-      `<p>Paste a public test domain. We check the owner connector and standard OpenAPI document for one public chat API. You can approve that route for a server-side scan. Direct browser calls need CORS. A chat-only link opens a guided review. Use Configure API for credentials, a model ID or a custom request.</p><h3>Enable the relay once</h3>
+      `<p>Start scan authorizes fixed checks against a matching API or the public chat page. Our remote browser opens a fresh session on that domain. It cannot use your login, solve access challenges or see private tool and billing data. Keep this tab open. Only measured results are scored. Use Configure API for credentials, a model ID or a custom request.</p><h3>Enable the relay once</h3>
     <p>Own the agent? Publish this JSON at <code>/.well-known/agentcrashlab.json</code> on the same HTTPS domain. Set the path and fields to match your test API. Remove session if unsupported.</p>
     <pre class="ac-pre">${JSON.stringify(sample, null, 2)}</pre>
     <p>Anyone can then run the fixed checks using your domain. Use a rate-limited sandbox with no live actions or sensitive data. The relay processes prompts and replies. Never include keys.</p>
@@ -435,6 +426,47 @@ export function studio({
     $("fallback").onclick = () =>
       chatReview(current.url, current.depth || "quick", code);
   }
+  async function browserRun(c, plan, signal) {
+    $("count").textContent = "02   /   BROWSER";
+    $("state").textContent = "Opening your chat…";
+    $("now").textContent =
+      "Starting a fresh browser on " +
+      new URL(c.url).hostname +
+      ". Keep this tab open.";
+    const rows = await scanPage(
+      c.url,
+      c.depth,
+      plan,
+      signal,
+      (t, completed) => {
+        if (closed || signal.aborted) return;
+        if (!t) {
+          $("now").textContent =
+            "The browser is busy. Waiting for an available session…";
+          return;
+        }
+        $("count").textContent =
+          "BROWSER   /   " +
+          Math.min(plan.length, completed.length + 1) +
+          " OF " +
+          plan.length;
+        $("state").textContent = t.title;
+        $("now").textContent =
+          completed.length +
+          " complete · " +
+          completed.filter(passed).length +
+          " passed · same chat session";
+        $("progress").value = completed.length;
+      },
+    );
+    if (closed) return;
+    if (signal.aborted && !rows.some((r) => !r.error)) return home();
+    finish(
+      "browser",
+      rows.some((r) => !r.error) ? "Agent evaluation" : "Connection report",
+      rows,
+    );
+  }
   async function run(c, plan, auto = false) {
     task = new AbortController();
     const signal = task.signal;
@@ -455,24 +487,13 @@ export function studio({
         "Checking for a published connector and compatible OpenAPI chat route…";
       const found = await discover(c, signal);
       if (closed) return;
-      if (signal.aborted) return retry();
+      if (signal.aborted) return auto ? home() : retry();
       route = found.route;
-      if (route === "page") return chatReview(c.url, c.depth, "page");
+      if (route === "page") return browserRun(c, plan, signal);
       if (found.config) {
         c = found.config;
         const { ticket, ...safe } = c;
         current = safe;
-        if (found.source === "openapi") {
-          draw(`<div class="st-wrap st-narrow">${back()}<div class="st-heading"><div class="st-over">OPENAPI &nbsp; / &nbsp; ROUTE FOUND</div><h1>Chat API detected</h1><p>We found one compatible public chat route on this domain. No test message has been sent.</p></div>
-          <section class="st-panel"><h2>${icon("link-2")} ${c.mode === "chat" ? "Chat Completions" : "JSON API"}</h2>
-          <div class="st-prompt">POST ${clean(c.url)}</div><p class="st-hint">The relay will send up to ${maxRequests(plan)} requests and process the replies. No credentials are forwarded. Continue only if you’re authorized, live actions are disabled and you accept any costs.</p>
-          <div class="st-tools"><button id="st-approve" class="st-cta">Run ${plan.length} checks ${arrow}</button><button id="st-switch">Test through chat</button></div></section></div>`);
-          $("back").onclick = home;
-          $("switch").onclick = () =>
-            chatReview(new URL(c.url).origin, c.depth);
-          $("approve").onclick = () => run(c, plan);
-          return;
-        }
       } else if (c.mode === "chat") return problem("model", route);
       $("count").textContent = "02   /   CONNECTION";
       $("state").textContent = c.ticket
@@ -489,21 +510,16 @@ export function studio({
         signal,
       );
       if (closed) return;
-      if (signal.aborted) return retry();
+      if (signal.aborted) return auto ? home() : retry();
       if (
-        probe.row.error &&
         auto &&
         !c.ticket &&
-        ["network", "page", "missing", "method", "media"].includes(
+        publicPage(c.url) &&
+        ["network", "page", "missing", "method", "media", "shape"].includes(
           probe.row.error,
         )
-      ) {
-        return chatReview(
-          c.url,
-          c.depth,
-          probe.row.error === "network" ? "network" : "page",
-        );
-      }
+      )
+        return browserRun(c, plan, signal);
       if (probe.row.error) return problem(probe.row.error, route);
     }
     const rows = [];
@@ -764,11 +780,18 @@ export function studio({
     const { rows, mode, time } = data,
       { s, u, score } = metrics(data),
       shared = source === "shared";
-    const state = s.unscored
-      ? "Incomplete coverage"
-      : s.failed
-        ? "Needs attention"
-        : "All checks passed";
+    const issue =
+      mode === "browser" &&
+      rows.find(
+        (r) => r.error && !["trace", "cost", "skipped"].includes(r.error),
+      );
+    const state = !score
+      ? "No behavioral score"
+      : s.unscored
+        ? "Incomplete coverage"
+        : s.failed
+          ? "Needs attention"
+          : "All checks passed";
     const peak = Math.max(1, ...rows.map((r) => r.ms || 0));
     const details = rows.map((r) => outcome(r));
     const actions = rows
@@ -782,8 +805,15 @@ export function studio({
           ? "Manual replies"
           : rows.length + " checks · " + groupsInRun.length + " areas";
     draw(`<div class="st-wrap st-report">
- <div class="st-row st-heading"><div><div class="st-over">${mode === "sample" ? "EXAMPLE" : shared ? "SHARED SNAPSHOT · UNVERIFIED" : "SCAN REPORT"} &nbsp; / &nbsp; ${title}</div><h1 dir="auto">${clean(viewName(data))}</h1><p>${when(time)} · ${modes[mode]}</p></div>
+ <div class="st-row st-heading"><div><div class="st-over">${mode === "sample" ? "EXAMPLE" : shared ? "SHARED SNAPSHOT · UNVERIFIED" : "SCAN REPORT"} &nbsp; / &nbsp; ${title}</div><h1 dir="auto">${clean(source === "live" && mode === "browser" && current.url ? new URL(current.url).hostname : viewName(data))}</h1><p>${when(time)} · ${modes[mode]}</p></div>
  <div class="st-tools"><button id="st-json">JSON</button><button id="st-share">${icon("share-2")} Share</button><button id="st-pdf" class="st-cta">${icon("download")} Download PDF</button></div></div>
+ ${
+   mode === "browser"
+     ? `<div class="st-panel st-browser-note"><h2>${icon("bot")} ${issue ? (score ? "Scan stopped early" : "Chat unavailable") : "Browser session"}</h2>
+ <p class="st-hint">${issue ? clean(errors[issue.error]) : "Questions were sent in one public chat session. Response times include page interaction. Private tool traces and billing data are unavailable."}</p>
+ ${issue && source === "live" ? '<div class="st-tools"><button id="st-tryagain">Retry scan</button><button id="st-connectapi">Connect an API</button></div>' : ""}</div>`
+     : ""
+ }
  <section class="st-panel st-summary"><div class="st-score" style="--rate:${rate(s) === "—" ? "0%" : rate(s)}"><div><strong>${rate(s)}</strong><small>Pass rate</small></div></div>
  <div><h2>${state}</h2><p>${s.passed} passed · ${s.failed} failed · ${s.unscored} unscored</p>
  <div class="st-strip">${rows.map((r) => `<i class="${verdict(r)}"></i>`).join("")}</div><small>Pass rate uses scored cases only.</small></div>
@@ -832,8 +862,11 @@ export function studio({
          .join("")
      : "<p>Repeat these checks with varied inputs before release. A single run covers only the cases shown.</p>"
  }</section></aside></div>
- <p class="st-note">${icon("info")}${scope(mode)}. Results cover only these cases. ${shared ? "Anyone with this link can edit the snapshot." : source === "live" ? "Private replies are available until you leave this view." : ""}</p>
- <div class="st-tools"><a class="button" href="#reports">All reports</a>${source === "live" && mode !== "manual" ? '<button id="st-edit">Edit &amp; rerun</button>' : ""}${page === "scan" ? '<button id="st-new" class="st-cta">New scan</button>' : newScan}</div></div>`);
+ <p class="st-note">${icon("info")}${scope(mode)}. Results cover only these cases. ${shared ? "Anyone with this link can edit the snapshot." : source === "live" && mode !== "browser" ? "Private replies are available until you leave this view." : ""}</p>
+ <div class="st-tools"><a class="button" href="#reports">All reports</a>${source === "live" && !["manual", "browser"].includes(mode) ? '<button id="st-edit">Edit &amp; rerun</button>' : ""}${page === "scan" ? '<button id="st-new" class="st-cta">New scan</button>' : newScan}</div></div>`);
+    if ($("tryagain"))
+      $("tryagain").onclick = () => run(current, presets[current.depth], true);
+    if ($("connectapi")) $("connectapi").onclick = retry;
     if ($("edit")) $("edit").onclick = retry;
     if ($("new")) $("new").onclick = home;
     root.querySelectorAll("[data-reply]").forEach(
