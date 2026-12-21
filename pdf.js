@@ -7,8 +7,8 @@ import {
   passed,
   sanitize,
   modes,
-} from "./checks.js?v=connect1";
-import { usageSummary } from "./quality.js?v=connect1";
+} from "./checks.js?v=routes2";
+import { usageSummary } from "./quality.js?v=routes2";
 const ink = "111b32",
   gray = "4c5d75",
   white = "ffffff",

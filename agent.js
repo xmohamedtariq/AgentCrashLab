@@ -7,7 +7,7 @@ import {
   qualityDetail,
   usageSummary,
   reasons,
-} from "./quality.js?v=connect1";
+} from "./quality.js?v=routes2";
 import { scenarios, gates } from "./engine.js";
 import {
   tests,
@@ -26,8 +26,8 @@ import {
   validLabel,
   pack,
   unpack,
-} from "./checks.js?v=connect1";
-import { execute, endpoint, template } from "./transport.js?v=connect1";
+} from "./checks.js?v=routes2";
+import { execute, endpoint, template } from "./transport.js?v=routes2";
 
 const runner = "http://127.0.0.1:8765/run";
 const site = "https://xmohamedtariq.github.io/AgentCrashLab/";
@@ -139,7 +139,7 @@ export function mountAgent(ui, encoded) {
       });
     $("ac-print").onclick = async () => {
       try {
-        const { downloadPDF } = await import("./pdf.js?v=connect1");
+        const { downloadPDF } = await import("./pdf.js?v=routes2");
         downloadPDF(data, outcome, scope(data.mode), shared);
       } catch {
         window.print();

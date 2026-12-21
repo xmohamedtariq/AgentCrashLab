@@ -1297,3 +1297,23 @@
     display: none;
   }
 }
+.st-chatflow #st-breply {
+  min-height: 170px;
+}
+.st-chatflow .st-tools:last-child {
+  margin-top: 20px;
+}
+.st-chatflow .st-row {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.st-chatflow #st-packet {
+  font-family: monospace;
+  font-size: 13px;
+}
+.st-chatflow #st-parse {
+  color: #b6c8e7;
+}
+.st-chatflow .st-panel {
+  min-width: 0;
+}
