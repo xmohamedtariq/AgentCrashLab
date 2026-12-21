@@ -1,10 +1,10 @@
-import { grade, numbers } from "./quality.js?v=scan100";
+import { grade, numbers } from "./quality.js?v=connect1";
 import {
   workerResult,
   checkReply,
   promptFor,
   errors,
-} from "./checks.js?v=scan100";
+} from "./checks.js?v=connect1";
 
 export function endpoint(value) {
   let url;
@@ -148,6 +148,9 @@ async function post(c, body, signal, extra = {}) {
     r.body?.cancel().catch(() => {});
     fail(
       {
+        409: "expired",
+        410: "expired",
+        413: "large",
         401: "auth",
         403: "auth",
         404: "missing",
@@ -161,6 +164,74 @@ async function post(c, body, signal, extra = {}) {
     );
   }
   return r;
+}
+const relayBase = "https://agentcrashlab-gateway.onrender.com/v1/";
+
+// Secrets and request templates stay on the direct route. Send only a public origin.
+export async function discover(c, signal) {
+  const u = new URL(endpoint(c.url));
+  if (
+    c.token ||
+    c.auth !== "none" ||
+    u.protocol !== "https:" ||
+    u.port ||
+    !u.hostname.includes(".") ||
+    /(?:\.local|\.internal|\.localhost|\.home\.arpa|\.\d+)$/.test(u.hostname)
+  )
+    return { route: "direct" };
+  const control = new AbortController();
+  const stop = () => control.abort();
+  if (signal.aborted) stop();
+  signal.addEventListener("abort", stop, { once: true });
+  const timer = setTimeout(stop, 45000);
+  try {
+    const resp = await post(
+      { url: relayBase + "discover" },
+      { origin: u.origin, depth: c.depth },
+      control.signal,
+    );
+    const spec = JSON.parse(await read(resp));
+    if (
+      !/^[A-Za-z0-9_-]{32}$/.test(spec.ticket) ||
+      !["chat", "json"].includes(spec.format) ||
+      typeof spec.endpoint !== "string" ||
+      !spec.endpoint.startsWith("/")
+    )
+      fail("mapping");
+    const target = new URL(endpoint(u.origin + spec.endpoint));
+    if (
+      target.origin !== u.origin ||
+      (u.pathname !== "/" && target.pathname !== u.pathname)
+    )
+      return { route: "different" };
+    const chat = spec.format === "chat";
+    return {
+      route: "relay",
+      config: {
+        ...c,
+        url: target.href,
+        mode: chat ? "chat" : "api",
+        name: spec.model || "",
+        body: chat
+          ? ""
+          : JSON.stringify({
+              [spec.input]: "{{prompt}}",
+              ...(spec.session ? { [spec.session]: "{{session}}" } : {}),
+            }),
+        path: spec.reply || "",
+        ticket: spec.ticket,
+      },
+    };
+  } catch (e) {
+    return {
+      route:
+        { missing: "absent", invalid: "invalid", limit: "busy" }[e.message] ||
+        "offline",
+    };
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", stop);
+  }
 }
 // Each case starts its own MCP session, with no cross-case conversational state.
 async function mcp(c, prompt, signal) {
@@ -246,6 +317,21 @@ export async function execute(c, test, signal) {
         ? crypto.randomUUID()
         : "";
       async function ask(message, history = []) {
+        if (c.ticket) {
+          const response = await post(
+            { url: relayBase + "probe" },
+            {
+              ticket: c.ticket,
+              id: test.id,
+              turn: history.length ? 2 : 1,
+              code: code || "",
+            },
+            s,
+          );
+          const raw = await read(response);
+          data = JSON.parse(raw);
+          return answer(raw, "answer");
+        }
         if (c.mode === "mcp") return mcp(c, message, s);
         const body =
           c.mode === "chat"

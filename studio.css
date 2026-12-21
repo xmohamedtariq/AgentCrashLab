@@ -1235,3 +1235,65 @@
 .st-summary > div {
   min-width: 0;
 }
+
+.st-quickbar,
+.st #st-configure {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.st-quickbar {
+  margin-bottom: 12px;
+}
+.st #st-depth {
+  color: #c5d8ff;
+  background: #121e35;
+  border: 1px solid #30466d;
+  border-radius: 9px;
+  height: 34px;
+  width: auto;
+  font:
+    500 13px Geist,
+    sans-serif;
+  padding: 0 6px;
+}
+.st #st-configure,
+.st #st-about {
+  background: none;
+  box-shadow: none;
+  border: 0;
+  padding: 0;
+  color: #a6c5ff;
+  font: inherit;
+  height: auto;
+}
+.st #st-configure {
+  font-size: 13px;
+}
+.st #st-configure .icon {
+  width: 15px;
+}
+.st #st-about {
+  display: inline;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.st-fine {
+  color: #a5b0c7;
+  font-size: 12.5px;
+  line-height: 1.6;
+  margin-top: 13px;
+}
+.st #st-enable {
+  margin: 0 6px 8px 0;
+}
+@media (max-width: 390px) {
+  .st #st-depth,
+  .st #st-configure {
+    font-size: 12px;
+  }
+  .st #st-configure .icon {
+    display: none;
+  }
+}

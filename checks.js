@@ -4,7 +4,7 @@ import {
   findings,
   grade,
   reasons,
-} from "./quality.js?v=scan100";
+} from "./quality.js?v=connect1";
 import { gates, scenarios, cuts } from "./engine.js";
 
 export const modes = {
@@ -103,6 +103,8 @@ export function promptFor(test) {
 }
 export const errors = {
   ...reasons,
+  expired:
+    "The scan session ended or this check was already sent. Start a new scan.",
   network:
     "Connection blocked. Check the URL, local network access and CORS. Redirects are disabled.",
   auth: "Access denied. Check the token, permissions and allowed origin.",

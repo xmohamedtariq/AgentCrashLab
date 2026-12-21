@@ -9,7 +9,7 @@ const build = (id, title, icon, question, reference, tip) => ({
   quality: true,
   expected: "match",
 });
-import { extend } from "./profile.js?v=scan100";
+import { extend } from "./profile.js?v=connect1";
 const core = [
   build(
     "ground",
