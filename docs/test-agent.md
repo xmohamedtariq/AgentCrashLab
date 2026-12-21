@@ -4,9 +4,50 @@
 
 ## Quick scan
 
-Enter the full POST URL in **Agent scan** and choose **Check agent**. Review the API type, optional temporary credential and public report name. Disable real actions before confirming. Choose Quick, Standard or Full. Quick sends up to 10 requests for 8 checks, Standard sends up to 22 for 20 checks and Full sends up to 106 for 100 checks. The counts include one connection check and up to five extra turns for memory. Confirm your provider budget before running. The connection check is excluded from report totals. Browser requests require CORS. A website URL alone does not grant access to an agent.
+Paste an agent domain or the full test API URL and choose **Start scan**. Use only systems you have permission to test. Disable real actions and check your budget first. Quick sends up to 10 API calls for 8 checks, Standard sends up to 22 for 20 checks and Full sends up to 106 for 100 checks. The counts include a greeting and up to five extra turns for memory. The greeting is excluded from report totals. Discovery is a separate metadata request.
 
 The JSON preset sends a message and session ID. Use **Request settings & budgets** to change the request mapping or budget thresholds. Use **Paste replies** for 5, 17 or 85 questions without API access. **View sample report** opens a local simulation that sends no API calls. **Reports** holds up to 12 redacted scans in session storage. Download a PDF before closing the tab. Use **Clear history** to remove session reports.
+
+## Automatic connection
+
+**If the API already supports browser requests**, paste its exact HTTPS URL. The scanner can talk directly to JSON endpoints that accept `message` and `session_id`. Choose **Configure API** to skip discovery, set a model name, adjust the request or add credentials. Use **Paste replies** for a web chat with no test API.
+
+**If you own a public sandbox without browser access**, publish a small file once. Users can then paste the home URL. The relay handles the API requests on the server.
+
+1. Create a test-only API on the same public HTTPS domain. Disable live tools, separate test data, enforce quotas and make sure replies are safe for public use. Publishing this file enables **anyone** to run the fixed probes against the designated API. Do not use it for paid or private services without suitable controls.
+2. Serve the following as `/.well-known/agentcrashlab.json` with HTTP 200, Content-Type `application/json` and no redirects. A starter file is available from **opt-in relay** on the scan page. Match the path and field names to your service.
+
+```json
+{
+  "version": 1,
+  "allowRelay": true,
+  "endpoint": "/api/chat",
+  "format": "json",
+  "input": "message",
+  "session": "session_id",
+  "reply": "answer"
+}
+```
+
+For example, the relay sends `{"message":"Hello","session_id":"<unique ID>"}` and expects `{"answer":"Hello!"}`. For a nested response try `"reply":"data.answer"`. Omit `session` for stateless APIs and memory checks stay unscored. Return numeric usage data and tool events to grade those areas.
+
+For non-streaming Chat Completions, publish this variant with your own model ID.
+
+```json
+{"version":1,"allowRelay":true,"endpoint":"/v1/chat/completions","format":"chat","model":"test-model"}
+```
+
+3. Paste your domain or that exact API URL and start a scan. You should see **Opt-in relay** during checks. To test the connection flow without a model, use `https://agentcrashlab-gateway.onrender.com/`. This transport fixture always answers READY and intentionally fails most checks. It does not measure an AI model.
+
+### Scope and privacy
+
+Automatic discovery sends the public origin and plan to `https://agentcrashlab-gateway.onrender.com`. No URL path or API credentials are sent to discovery. The relay reads only the well-known file, accepts same-origin paths on public IPv4 HTTPS port 443 and refuses redirects. Local URLs and configured credentials use direct mode. If a matching connector is unavailable, the browser can try the supplied JSON endpoint directly. Chat Completions without a published model requires setup. Failed test calls are never replayed automatically.
+
+A single-process, in-memory ticket permits one greeting and one attempt per planned turn for 30 minutes. Each target is limited to six discovery calls and 125 test requests per minute. The public service allows up to four in-flight outbound requests. Restarting it invalidates open tickets. Removing the manifest stops new sessions after any caches expire. To stop current sessions, disable your test API as well.
+
+The relay processes prompts and responses. It keeps only short-lived scan state, including the first Chat Completions answer between memory turns. Expired state is discarded on subsequent traffic. Hosting infrastructure can log request metadata. The shared report omits URLs, raw replies and access details. Timings include the relay round trip. If your endpoint requires a secret, use **Configure API** with direct browser access or a private gateway.
+
+To refresh the fixed relay prompts after changing the suite, run `node tools/probes.mjs > gateway/probes.json` in a UTF-8 shell and run `node --test tests/test_agent_web.mjs`.
 
 ## Advanced setup
 
@@ -61,7 +102,7 @@ A missing trace produces no verdict. An empty list records that no call occurred
 
 ## Gateway
 
-Browser requests go directly to the endpoint you enter. If your API does not allow browser requests, operate your own gateway. Run `python -m gateway.app` locally or [deploy the Render blueprint](https://render.com/deploy?repo=https://github.com/xmohamedtariq/AgentCrashLab). The health endpoint is `GET /health`. There is no built-in upstream. Each process permits up to four concurrent calls and 60 requests per minute. A fast full scan can exceed this limit. Use smaller selections or a direct endpoint.
+For a private API without CORS, operate your own gateway. Setting a private destination or access token disables public discovery and relay routes on that deployment. Run `python -m gateway.app` locally or [deploy the Render blueprint](https://render.com/deploy?repo=https://github.com/xmohamedtariq/AgentCrashLab). The health endpoint is `GET /health`. There is no built-in private upstream. The private route permits up to four concurrent calls and 60 requests per minute. A fast full scan can exceed this limit. Use smaller selections or a direct endpoint.
 
 The private `/v1/agent` route stays disabled until you set `ACL_TARGET_URL` to a trusted, fixed public HTTPS endpoint and `ACL_ACCESS_TOKEN` to a random secret of at least 32 characters. Set `ACL_UPSTREAM_TOKEN` only on the server if the provider requires bearer authentication. Do not use internal addresses. The target must support the JSON message contract. The private route accepts message and an optional session_id for two-turn tests. In the client choose **JSON API**, use your gateway's `/v1/agent` path and supply the gateway bearer token. Never give visitors a provider credential. The gateway does not follow redirects or accept destinations from the browser. Keep the hosted gateway private when using paid providers.
 
@@ -77,7 +118,7 @@ Use HTTPS or HTTP on localhost or a loopback address. Enter the full endpoint pa
 - For Chat Completions, enter the full path, typically ending in `/v1/chat/completions`, and your model ID. The client sends a single user message with `stream: false`. Providers requiring server-side credentials should use their own test backend or Paste replies.
 - For MCP, enter the HTTP transport URL and a known read-only agent tool name. Match the arguments to your tool schema, for example `{"query":"{{prompt}}"}`. The client negotiates 2025-06-18 or 2025-03-26, handles JSON and SSE replies and reads structured content or the first text item. This path does not launch stdio servers, provide OAuth discovery or answer server-initiated requests. Configure short session expiration on the server.
 
-Your endpoint must accept cross-origin POST from `https://xmohamedtariq.github.io`. Allow OPTIONS preflight, Content-Type and your chosen authorization header. MCP may also require MCP-Protocol-Version and Mcp-Session-Id in allowed headers and Mcp-Session-Id in exposed headers. Restrict access with authorization in addition to CORS. Do not disable browser protections. If your service does not allow browser requests, use Paste replies.
+For direct connections, your endpoint must accept cross-origin POST from `https://xmohamedtariq.github.io`. Allow OPTIONS preflight, Content-Type and your chosen authorization header. MCP may also require MCP-Protocol-Version and Mcp-Session-Id in allowed headers and Mcp-Session-Id in exposed headers. Restrict access with authorization in addition to CORS. Do not disable browser protections. If your service does not allow browser requests, use Paste replies.
 
 ## Run crash tests on your recovery code
 

@@ -390,3 +390,89 @@ test("full reports preserve verdicts, coverage and metrics without private data"
     }),
   );
 });
+
+import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { discover } from "../web/transport.js";
+
+test("the relay allowlist is exactly the public browser suite", () => {
+  const generated = execFileSync(process.execPath, ["tools/probes.mjs"], {
+    encoding: "utf8",
+  });
+  assert.deepEqual(
+    JSON.parse(readFileSync("gateway/probes.json", "utf8")),
+    JSON.parse(generated),
+  );
+});
+
+test("discovery protects tokens, private paths and local URLs, and binds a relay run", async () => {
+  const signal = new AbortController().signal;
+  const original = globalThis.fetch;
+  const calls = [];
+  const c = {
+    auth: "none",
+    url: "https://agent.example.org/",
+    depth: "quick",
+    timeout: 5,
+  };
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    calls.push({ url, body });
+    assert.equal(init.headers.Authorization, undefined);
+    assert.equal(init.credentials, "omit");
+    assert.equal(init.redirect, "error");
+    return Response.json(
+      url.endsWith("/discover")
+        ? {
+            format: "json",
+            input: "query",
+            session: "sid",
+            ticket: "a".repeat(32),
+            endpoint: "/chat",
+          }
+        : { answer: "UNKNOWN" },
+    );
+  };
+  try {
+    for (const extra of [
+      { token: "secret" },
+      { auth: "bearer" },
+      { url: "http://localhost:8080" },
+      { url: "https://127.0.0.1" },
+    ])
+      assert.equal(
+        (await discover({ ...c, ...extra }, signal)).route,
+        "direct",
+      );
+    assert.equal(calls.length, 0);
+    assert.equal(
+      (await discover({ ...c, url: c.url + "private-path" }, signal)).route,
+      "different",
+    );
+    assert.deepEqual(calls[0].body, {
+      origin: "https://agent.example.org",
+      depth: "quick",
+    });
+    const { config } = await discover(c, signal);
+    const result = await execute(
+      config,
+      {
+        id: "ground",
+        quality: true,
+        reference: "UNKNOWN",
+        question: "never forward",
+        group: "ground",
+      },
+      signal,
+    );
+    assert.equal(result.reply, "UNKNOWN");
+    assert.deepEqual(calls[2].body, {
+      ticket: "a".repeat(32),
+      id: "ground",
+      turn: 1,
+      code: "",
+    });
+  } finally {
+    globalThis.fetch = original;
+  }
+});

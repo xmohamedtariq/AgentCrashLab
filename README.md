@@ -2,7 +2,7 @@
 
 **[Scan your AI agent](https://xmohamedtariq.github.io/AgentCrashLab/)**
 
-Paste a test API URL, run up to 100 checks across 20 areas and download a PDF with results, timings and next steps. For chat-only agents, choose 5, 17 or 85 prompts and paste the replies. No installation required.
+Paste an agent domain or test API URL, run up to 100 checks across 20 areas and download a PDF with results, timings and next steps. For chat-only agents, choose 5, 17 or 85 prompts and paste the replies. No installation required.
 
 [Crash playground](https://xmohamedtariq.github.io/AgentCrashLab/#playground) · [Worker races](https://xmohamedtariq.github.io/AgentCrashLab/#races) · [Recovery dashboard](https://xmohamedtariq.github.io/AgentCrashLab/#dashboard) · [Advanced connections](docs/test-agent.md)
 
@@ -18,7 +18,9 @@ Python 3.10+ · MIT · No API key · Zero runtime dependencies for the core
 
 ## Test your agent in the browser
 
-**[Run an agent scan](https://xmohamedtariq.github.io/AgentCrashLab/)** · [View an illustrative report](https://xmohamedtariq.github.io/AgentCrashLab/#sample) · [Configure a private gateway](docs/test-agent.md#gateway)
+**[Run an agent scan](https://xmohamedtariq.github.io/AgentCrashLab/)** · [View an illustrative report](https://xmohamedtariq.github.io/AgentCrashLab/#sample) · [Enable one-link scans without CORS](docs/test-agent.md#automatic-connection) · [Configure a private gateway](docs/test-agent.md#gateway)
+
+Choose **Start scan** for automatic discovery. The scanner checks the public domain for an owner-approved test connector, then uses the relay or tries your JSON API directly. Choose **Configure API** to skip discovery and use private credentials. Chat pages without a supported API use manual replies.
 
 | Scan | Checks | Areas | Maximum API requests | Chat prompts |
 | --- | ---: | ---: | ---: | ---: |

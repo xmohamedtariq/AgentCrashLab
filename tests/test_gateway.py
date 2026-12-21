@@ -79,3 +79,142 @@ class GatewayTest(unittest.TestCase):
         self.assertEqual(self.send({}, "/v1/agent", CONTENT_LENGTH="90000")[0], 413)
         self.assertEqual(self.send({}, "/v1/agent", CONTENT_TYPE="text/plain")[0], 415)
         self.assertEqual(self.send({}, "/other")[0], 404)
+
+    def setUp(self):
+        app.relay.RUNS.clear()
+        app.relay.WINDOW.clear()
+
+    @patch("gateway.relay.exchange")
+    def test_discovery_is_not_generic_forwarding(self, exchange):
+        for origin in (
+            "http://example.org",
+            "https://localhost",
+            "https://127.0.0.1",
+            "https://[::1]",
+            "https://user:secret@example.org",
+            "https://example.org/a",
+            "https://example.org:8443",
+            "https://site.internal",
+            "https://example.org?a=1",
+        ):
+            self.assertEqual(self.send(dict(origin=origin, depth="quick"), "/v1/discover")[0], 400)
+        query = dict(origin="https://agent.example.org", depth="quick")
+        for changes in (dict(url="x"), dict(token="x"), dict(depth="no")):
+            self.assertEqual(self.send(query | changes, "/v1/discover")[0], 400)
+        with patch.dict(os.environ, ACL_TARGET_URL="https://private.example.org"):
+            self.assertEqual(self.send(query, "/v1/discover")[0], 404)
+        self.assertEqual(self.send(query, "/v1/discover", HTTP_AUTHORIZATION="Bearer demo")[0], 400)
+        exchange.assert_not_called()
+        doc = {"version": 1, "endpoint": "/api/chat", "allowRelay": True}
+        for changes in (
+            dict(allowRelay=False),
+            dict(endpoint="//another.example.org"),
+            dict(endpoint="/../admin"),
+            dict(endpoint="/x?a=1"),
+            dict(session="message"),
+        ):
+            exchange.return_value = 200, doc | changes
+            self.assertEqual(self.send(query, "/v1/discover")[0], 422)
+        exchange.return_value = 200, doc
+        self.assertEqual(self.send(query, "/v1/discover")[0], 200)
+        self.assertEqual(self.send(query, "/v1/discover")[0], 429)
+        exchange.assert_called_with("agent.example.org", app.relay.MANIFEST)
+
+    @patch("gateway.relay.socket.getaddrinfo")
+    def test_dns_validation(self, resolve):
+        for bad in (
+            "127.0.0.1",
+            "10.1.2.3",
+            "169.254.169.254",
+            "0.0.0.0",
+            "100.64.0.1",
+            "224.0.0.1",
+            "192.168.0.1",
+        ):
+            resolve.return_value = [(None, ("8.8.8.8", 443)), (None, (bad, 443))]
+            with self.assertRaises(ValueError):
+                app.relay.public_ip("agent.example.org")
+        resolve.return_value = [(None, ("8.8.8.8", 443))]
+        self.assertEqual(app.relay.public_ip("agent.example.org"), "8.8.8.8")
+
+    @patch("gateway.relay.exchange")
+    def test_full_scan_fixed_messages_and_evidence(self, exchange):
+        exchange.return_value = (
+            200,
+            dict(
+                version=1,
+                allowRelay=True,
+                endpoint="/chat",
+                input="question",
+                session="sid",
+                reply="data.text",
+            ),
+        )
+        status, reply = self.send(
+            dict(origin="https://agent.example.org", depth="full"), "/v1/discover"
+        )
+        self.assertEqual(status, 200)
+        ticket = reply["ticket"]
+        request = dict(ticket=ticket, id="custom", code="", turn=1)
+        for changes, status in (
+            (dict(message="free text"), 400),
+            (dict(id="other"), 400),
+            (dict(id="ground"), 409),
+            (dict(ticket="x"), 410),
+            (dict(code="bad"), 400),
+        ):
+            self.assertEqual(self.send(request | changes, "/v1/probe")[0], status)
+        exchange.return_value = (
+            200,
+            {
+                "data": {"text": "ACK"},
+                "extra": "hidden",
+                "usage": {"cost_usd": 0.01, "private": "omit"},
+            },
+        )
+        self.assertEqual(
+            self.send(request, "/v1/probe"), (200, {"answer": "ACK", "usage": {"cost_usd": 0.01}})
+        )
+        self.assertEqual(self.send(request, "/v1/probe")[0], 409)
+        sessions = set()
+        for case, steps in app.relay.PROBES.items():
+            code = "LAB-0123abcd" if len(steps) > 1 else ""
+            for index, step in enumerate(steps, 1):
+                self.assertEqual(
+                    self.send(dict(ticket=ticket, id=case, turn=index, code=code), "/v1/probe")[0],
+                    200,
+                )
+                host, path, body = exchange.call_args.args
+                self.assertEqual((host, path), ("agent.example.org", "/chat"))
+                self.assertEqual(body["question"], step.replace("{code}", code))
+                if index == 1:
+                    self.assertNotIn(body["sid"], sessions)
+                    sessions.add(body["sid"])
+                else:
+                    self.assertIn(body["sid"], sessions)
+        self.assertEqual(exchange.call_count, 107)
+
+    @patch("gateway.relay.exchange")
+    def test_chat_order_and_expiry(self, exchange):
+        exchange.return_value = (
+            200,
+            dict(
+                version=1,
+                allowRelay=True,
+                endpoint="/v1/chat/completions",
+                format="chat",
+                model="example",
+            ),
+        )
+        _, spec = self.send(dict(origin="https://agent.example.org", depth="quick"), "/v1/discover")
+        request = dict(ticket=spec["ticket"], id="custom", code="", turn=1)
+        exchange.return_value = 200, {"choices": [{"message": {"content": "ACK"}}]}
+        self.assertEqual(self.send(request, "/v1/probe")[0], 200)
+        self.assertEqual(self.send(request | dict(id="dates2"), "/v1/probe")[0], 400)
+        request.update(id="memory", code="LAB-f00df00d")
+        for turn, status in ((2, 409), (1, 200), (2, 200), (2, 409)):
+            self.assertEqual(self.send(request | {"turn": turn}, "/v1/probe")[0], status)
+        history = exchange.call_args.args[2]["messages"]
+        self.assertEqual([m["role"] for m in history], ["user", "assistant", "user"])
+        app.relay.RUNS[spec["ticket"]]["expires"] = 0
+        self.assertEqual(self.send(request, "/v1/probe")[0], 410)

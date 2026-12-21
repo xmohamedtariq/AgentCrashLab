@@ -1,4 +1,4 @@
-"""AgentCrashLab gateway. Clients can never choose an upstream address."""
+"""AgentCrashLab gateway. Separate private forwarding and public opt-in scans."""
 
 import hmac
 import json
@@ -11,6 +11,11 @@ import urllib.request
 from collections import deque
 from http import HTTPStatus
 from urllib.parse import urlsplit
+
+if __package__:
+    from . import relay
+else:
+    import relay
 
 ORIGINS = {"https://xmohamedtariq.github.io", "http://127.0.0.1:8765"}
 LOCK = threading.Lock()
@@ -90,7 +95,20 @@ def handle(env):
     method, path = env["REQUEST_METHOD"], env["PATH_INFO"]
     if path == "/health" and method == "GET":
         return 200, {"status": "ok", "protocol": 1}
-    if path != "/v1/agent":
+    public = not os.getenv("ACL_TARGET_URL") and not os.getenv("ACL_ACCESS_TOKEN")
+    if public and path == relay.MANIFEST and method == "GET":
+        return 200, {
+            "version": 1,
+            "allowRelay": True,
+            "endpoint": "/example/chat",
+            "format": "json",
+            "session": "session_id",
+        }
+    if public and path == "/example/chat" and method == "POST":
+        # A constant test fixture without browser access or live actions.
+        return 200, {"answer": "READY"}
+    shared = public and path in ("/v1/discover", "/v1/probe")
+    if not shared and path != "/v1/agent":
         return 404, {}
     if method == "OPTIONS":
         return 204, {}
@@ -102,6 +120,15 @@ def handle(env):
     if not 0 < length <= 65536:
         return 413, {}
     data = json.loads(env["wsgi.input"].read(length))
+    if shared:
+        if not isinstance(data, dict) or env.get("HTTP_AUTHORIZATION") or length > 1024:
+            return 400, {}
+        if not SLOTS.acquire(blocking=False):
+            return 429, {}
+        try:
+            return relay.discover(data) if path == "/v1/discover" else relay.probe(data)
+        finally:
+            SLOTS.release()
     if not allowed() or not SLOTS.acquire(blocking=False):
         return 429, {}
     try:
@@ -118,7 +145,7 @@ def application(env, start_response):
         ("X-Content-Type-Options", "nosniff"),
         ("Vary", "Origin"),
     ]
-    if origin in ORIGINS:
+    if origin in ORIGINS and env["PATH_INFO"] != "/example/chat":
         headers += [
             ("Access-Control-Allow-Origin", origin),
             ("Access-Control-Allow-Methods", "POST, GET, OPTIONS"),
