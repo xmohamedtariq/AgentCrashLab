@@ -1,0 +1,15 @@
+{
+  "name": "agentcrashlab-webchat",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test test.mjs",
+    "start": "node service.mjs"
+  },
+  "dependencies": {
+    "ipaddr.js": "2.3.0",
+    "playwright-core": "1.66.1"
+  }
+}
