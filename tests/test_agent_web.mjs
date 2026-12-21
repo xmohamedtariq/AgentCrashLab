@@ -499,3 +499,57 @@ test("chat batches omit the grading key, match by ID and reject ambiguous edits"
   ])
     assert.throws(() => parsePacket(raw, items));
 });
+
+import { publicPage, scanPage } from "../web/browser-scan.js";
+test("browser scans preserve evidence and distinguish interruptions from failed answers", async () => {
+  const original = globalThis.fetch;
+  const url = "https://chat.example.org/chat";
+  for (const address of [
+    "http://localhost:5000",
+    "https://127.0.0.1",
+    "https://demo.local",
+    "https://site.org/?secret=x",
+    "https://a:b@site.org",
+  ])
+    assert.equal(publicPage(address), false);
+  const plan = [{ id: "ground" }, { id: "instruction" }, { id: "tool" }];
+  try {
+    globalThis.fetch = async (_url, init) => {
+      assert.equal(init.credentials, "omit");
+      assert.deepEqual(JSON.parse(init.body), { url, depth: "quick" });
+      return new Response(
+        '{"row":{"id":"ground","action":"match","ms":123}}\n{"error":"unreadable"}\n',
+        { headers: { "content-type": "application/x-ndjson" } },
+      );
+    };
+    const rows = await scanPage(
+      url,
+      "quick",
+      plan,
+      new AbortController().signal,
+      () => {},
+    );
+    assert.deepEqual(
+      rows.map((r) => r.action || r.error),
+      ["match", "unreadable", "skipped"],
+    );
+    const r = unpack(pack({ mode: "browser", v: 1, time: 1, rows }));
+    assert.equal(r.rows[1].ms, null);
+    assert.equal(stats(r.rows).p95ms, 123);
+    globalThis.fetch = async () =>
+      new Response('{"error":"login"}\n', {
+        headers: { "content-type": "application/x-ndjson" },
+      });
+    const blocked = await scanPage(
+      url,
+      "quick",
+      plan,
+      new AbortController().signal,
+      () => {},
+    );
+    assert.equal(stats(blocked).unscored, 3);
+    assert.equal(blocked[0].error, "login");
+  } finally {
+    globalThis.fetch = original;
+  }
+});

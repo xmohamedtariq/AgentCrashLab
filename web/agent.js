@@ -7,7 +7,7 @@ import {
   qualityDetail,
   usageSummary,
   reasons,
-} from "./quality.js?v=routes2";
+} from "./quality.js?v=webchat1";
 import { scenarios, gates } from "./engine.js";
 import {
   tests,
@@ -26,8 +26,8 @@ import {
   validLabel,
   pack,
   unpack,
-} from "./checks.js?v=routes2";
-import { execute, endpoint, template } from "./transport.js?v=routes2";
+} from "./checks.js?v=webchat1";
+import { execute, endpoint, template } from "./transport.js?v=webchat1";
 
 const runner = "http://127.0.0.1:8765/run";
 const site = "https://xmohamedtariq.github.io/AgentCrashLab/";
@@ -52,13 +52,15 @@ const playbook = `git clone https://github.com/xmohamedtariq/AgentCrashLab.git
 cd AgentCrashLab
 python tools/agent_runner.py --policy examples.my_policy:recover`;
 export const scope = (mode) =>
-  mode === "sample"
-    ? "Illustrative data only · no endpoint contacted"
-    : mode === "python"
-      ? "Local Python worker · crash and restart against a simulated provider"
-      : mode === "manual"
-        ? "Manually supplied replies · no endpoint contacted"
-        : "Live endpoint · synthetic prompts · no process crash or ledger verification";
+  mode === "browser"
+    ? "Public browser chat · one shared conversation · no tool traces or billing data"
+    : mode === "sample"
+      ? "Illustrative data only · no endpoint contacted"
+      : mode === "python"
+        ? "Local Python worker · crash and restart against a simulated provider"
+        : mode === "manual"
+          ? "Manually supplied replies · no endpoint contacted"
+          : "Live endpoint · synthetic prompts · no process crash or ledger verification";
 const heading = (r) =>
   definition(r.id)?.quality
     ? "Quality check"
@@ -139,7 +141,7 @@ export function mountAgent(ui, encoded) {
       });
     $("ac-print").onclick = async () => {
       try {
-        const { downloadPDF } = await import("./pdf.js?v=routes2");
+        const { downloadPDF } = await import("./pdf.js?v=webchat1");
         downloadPDF(data, outcome, scope(data.mode), shared);
       } catch {
         window.print();
@@ -275,7 +277,7 @@ export function mountAgent(ui, encoded) {
     `<div class="ac" id="ac-config">${intro("Test Your Agent", "Check agent quality, test crash recovery and share the evidence.", button("ac-help", "Connection guide", "book-open"))}
  <form id="ac-form" autocomplete="off"><div class="ac-work">
  <fieldset id="ac-settings" class="panel"><h2>${icon("network")}Agent connection</h2>
- <label>Connection type<select id="ac-mode">${choices(Object.fromEntries(Object.entries(modes).filter(([id]) => id !== "sample")))}</select></label>
+ <label>Connection type<select id="ac-mode">${choices(Object.fromEntries(Object.entries(modes).filter(([id]) => id !== "sample" && id !== "browser")))}</select></label>
  <label id="ac-suite-label">Test suite<select id="ac-suite"><option value="quality">Quick · 8 checks</option><option value="standard">Standard · 20 checks</option><option value="full">Comprehensive · 100 checks</option><option value="recovery">Recovery decisions</option><option value="custom">Custom prompt &amp; assertion</option></select></label>
  <p id="ac-desc"></p><button class="plain" type="button" id="ac-shortcut">No API? Paste replies instead →</button><div id="ac-fields"></div>
  <div id="ac-budget" class="ac-pair"><label>Latency limit (ms)<input type="number" id="ac-maxms" min="1" max="120000" value="5000"></label><label>Cost limit (USD)<input type="number" id="ac-maxusd" min="0" max="100000" step="any" value="0.01"></label></div>

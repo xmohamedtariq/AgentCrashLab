@@ -7,8 +7,8 @@ import {
   passed,
   sanitize,
   modes,
-} from "./checks.js?v=routes2";
-import { usageSummary } from "./quality.js?v=routes2";
+} from "./checks.js?v=webchat1";
+import { usageSummary } from "./quality.js?v=webchat1";
 const ink = "111b32",
   gray = "4c5d75",
   white = "ffffff",
@@ -153,11 +153,13 @@ export function makePDF(source, outcome, scope, shared = false) {
   );
   text("Pass rate", 36, 237, 11, gray, true);
   text(
-    s.unscored
-      ? "Incomplete coverage"
-      : s.failed
-        ? "Needs attention"
-        : "All checks passed",
+    !scored
+      ? "No behavioral score"
+      : s.unscored
+        ? "Incomplete coverage"
+        : s.failed
+          ? "Needs attention"
+          : "All checks passed",
     175,
     204,
     18,

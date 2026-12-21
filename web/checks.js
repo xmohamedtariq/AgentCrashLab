@@ -4,10 +4,11 @@ import {
   findings,
   grade,
   reasons,
-} from "./quality.js?v=routes2";
+} from "./quality.js?v=webchat1";
 import { gates, scenarios, cuts } from "./engine.js";
 
 export const modes = {
+  browser: "Browser chat",
   sample: "Illustrative sample",
   api: "JSON API",
   chat: "Chat Completions",
@@ -103,6 +104,20 @@ export function promptFor(test) {
 }
 export const errors = {
   ...reasons,
+  login:
+    "Access requires sign-in or the site denied automated access. Use a public test chat or an authorized API.",
+  nochat:
+    "No unique, usable chat input and send control were found. Link the actual chat screen or use the API.",
+  unreadable:
+    "The page did not expose a distinct, stable assistant response within 36 seconds. No retry was sent.",
+  address:
+    "The browser runner requires a public HTTPS domain without credentials, query strings or nonstandard ports.",
+  webtime: "The browser session reached its time limit. Choose a shorter plan.",
+  webbusy: "The browser runner is busy. Try again shortly.",
+  webload:
+    "The browser could not finish loading or interacting with this page. Check its public chat URL.",
+  webconnection:
+    "The browser session could not connect or ended early. Check public access and try again.",
   expired:
     "The scan session ended or this check was already sent. Start a new scan.",
   network:
@@ -218,7 +233,10 @@ export function sanitize(report) {
     ids.add(r.id);
     const base = {
       id: r.id,
-      ms: r.ms === null && mode === "manual" ? null : count(r.ms, 86400000),
+      ms:
+        r.ms === null && ["manual", "browser"].includes(mode)
+          ? null
+          : count(r.ms, 86400000),
     };
     for (const [key, maximum] of Object.entries({
       usd: 100000,

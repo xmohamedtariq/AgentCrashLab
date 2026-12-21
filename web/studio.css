@@ -1317,3 +1317,18 @@
 .st-chatflow .st-panel {
   min-width: 0;
 }
+
+.st-browser-note {
+  margin-bottom: 18px;
+  background: linear-gradient(125deg, #142848, #101729);
+}
+.st-browser-note .st-hint {
+  margin-bottom: 8px;
+}
+.st-report .st-heading > div:first-child {
+  min-width: 0;
+  max-width: 100%;
+}
+.st-report .st-heading h1 {
+  overflow-wrap: anywhere;
+}

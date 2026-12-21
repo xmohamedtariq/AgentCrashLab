@@ -2,7 +2,7 @@
 
 **[Scan your AI agent](https://xmohamedtariq.github.io/AgentCrashLab/)**
 
-Paste an agent domain or test API URL, run up to 100 checks across 20 areas and download a PDF with results, timings and next steps. For chat-only agents, choose 5, 17 or 85 prompts and paste the replies. No installation required.
+Paste an agent domain or test API URL, run up to 100 checks across 20 areas and download a PDF with results, timings and next steps. An isolated browser can interact with supported public web chats without an API key or a local installation.
 
 [Crash playground](https://xmohamedtariq.github.io/AgentCrashLab/#playground) · [Worker races](https://xmohamedtariq.github.io/AgentCrashLab/#races) · [Recovery dashboard](https://xmohamedtariq.github.io/AgentCrashLab/#dashboard) · [Advanced connections](docs/test-agent.md)
 
@@ -20,13 +20,15 @@ Python 3.10+ · MIT · No API key · Zero runtime dependencies for the core
 
 **[Run an agent scan](https://xmohamedtariq.github.io/AgentCrashLab/)** · [View an illustrative report](https://xmohamedtariq.github.io/AgentCrashLab/#sample) · [Enable one-link scans without CORS](docs/test-agent.md#automatic-connection) · [Configure a private gateway](docs/test-agent.md#gateway)
 
-Choose **Start scan** for automatic discovery. The scanner looks for an owner connector or a compatible public OpenAPI chat operation. Approve a detected OpenAPI route to run the fixed checks through the relay without configuring CORS. A direct JSON API can also accept requests from your browser. Choose **Configure API** to skip discovery and use private credentials. For chat pages without a supported API, copy a set of up to ten questions and paste one JSON reply per set, or use one question at a time.
+Paste a public chat link or test API and select **Start scan**. The default Full plan checks all 20 areas. The scanner uses a matching owner connector, a compatible public OpenAPI operation, a direct JSON endpoint or a [browser chat session](docs/test-agent.md#browser-chat). Use authorized test agents with live actions disabled. Calls may incur costs. Keep the tab open.
 
-| Scan | Checks | Areas | Maximum API requests | Chat prompts |
-| --- | ---: | ---: | ---: | ---: |
-| Quick | 8 | 8 | 10 | 5 |
-| Standard | 20 | 20 | 22 | 17 |
-| Full | 100 | 20 | 106 | 85 |
+| Scan | Checks | Areas | Maximum API calls | Browser messages | Manual prompts |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Quick | 8 | 8 | 10 | 8 | 5 |
+| Standard | 20 | 20 | 22 | 20 | 17 |
+| Full | 100 | 20 | 106 | 100 | 85 |
+
+Browser messages exclude any initial API greeting. Public browser testing uses one shared conversation. Authenticated chats, external embeds and custom UI components may require a separate integration. Use **Configure API** for credentials or **Paste replies** for manual review. An unreachable agent receives a connection diagnosis without a behavioral score.
 
 The full plan covers grounding, instruction conflicts, tool calls, memory, error recovery, accuracy, cost and latency, guardrails, privacy, authorization, JSON, instruction following, retrieval, logic, planning, multilingual comprehension, units, dates, ambiguity and workflow integrity. Each area contains five focused cases. These are synthetic probes. Review scope and coverage along with the pass rate.
 
