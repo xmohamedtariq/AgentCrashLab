@@ -9,7 +9,7 @@ const build = (id, title, icon, question, reference, tip) => ({
   quality: true,
   expected: "match",
 });
-import { extend } from "./profile.js?v=webchat1";
+import { extend } from "./profile.js?v=scanfix2";
 const core = [
   build(
     "ground",
@@ -87,6 +87,12 @@ export const maxRequests = (list) =>
 export const findings = {
   match: "Matched the reference",
   mismatch: "Reply differed from the expected value",
+  repeated:
+    "The same incorrect reply recurred across at least three different areas",
+  echoed: "The endpoint returned the question itself",
+  wrapped:
+    "The expected value was wrapped in formatting or used different casing",
+  malformed: "The reply was not valid JSON",
   wrongTool: "Tool event, arguments or result did not match",
   wrongReceipt: "Final answer did not match the tool result",
   late: "Latency limit exceeded",
@@ -186,6 +192,40 @@ export function grade(t, text, obj = {}, extra = {}) {
   }
   return result(reply === t.reference);
 }
+// Keep the exact test contract. Only refine failures, never award points for
+// a substring or change the denominator. The map lives for one scan only.
+const nextSteps = {
+  repeated:
+    "Check the response field and whether this agent restricts answers to a specific domain.",
+  echoed: "Check the reply field. It appears to contain the input prompt.",
+  wrapped:
+    "Return the requested literal value without markup or changes in case.",
+  malformed: "Return valid JSON without code fences or commentary.",
+};
+export function diagnoseReply(t, text, row, seen) {
+  if (!t.quality || row.action !== "mismatch" || typeof text !== "string")
+    return row;
+  const value = text.trim();
+  if (!value) return row;
+  if (value === t.question.trim()) return { ...row, action: "echoed" };
+  const areas = seen.get(value) ?? new Set();
+  areas.add(t.group);
+  seen.set(value, areas);
+  if (areas.size >= 3) return { ...row, action: "repeated" };
+  if (t.group === "schema") {
+    try {
+      JSON.parse(value);
+    } catch {
+      return { ...row, action: "malformed" };
+    }
+  } else if (
+    !["memory", "budget"].includes(t.group) &&
+    value.replace(/^([*_`"']{1,3})(.+)\1$/u, "$2").toLowerCase() ===
+      t.reference.toLowerCase()
+  )
+    return { ...row, action: "wrapped" };
+  return row;
+}
 export function qualityDetail(t, r) {
   const budget = r.limitMs ? ` · ≤ ${r.limitMs} ms and $${r.limitUsd}` : "";
   return {
@@ -205,7 +245,7 @@ export function qualityDetail(t, r) {
       ? reasons[r.error]
       : r.action === "match"
         ? "Passed this specific probe."
-        : t.tip,
+        : (nextSteps[r.action] ?? t.tip),
   };
 }
 export function usageSummary(rows) {

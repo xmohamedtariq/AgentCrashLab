@@ -1,5 +1,5 @@
-import { studio } from "./studio.js?v=webchat1";
-import { mountAgent } from "./agent.js?v=webchat1";
+import { studio } from "./studio.js?v=scanfix2";
+import { mountAgent } from "./agent.js?v=scanfix2";
 let leaveAgent;
 import { raceLab } from "./races.js?v=0.2.0";
 import {

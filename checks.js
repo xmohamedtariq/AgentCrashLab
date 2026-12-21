@@ -4,7 +4,7 @@ import {
   findings,
   grade,
   reasons,
-} from "./quality.js?v=webchat1";
+} from "./quality.js?v=scanfix2";
 import { gates, scenarios, cuts } from "./engine.js";
 
 export const modes = {
@@ -109,11 +109,21 @@ export const errors = {
   nochat:
     "No unique, usable chat input and send control were found. Link the actual chat screen or use the API.",
   unreadable:
-    "The page did not expose a distinct, stable assistant response within 36 seconds. No retry was sent.",
+    "The page did not expose a distinct, stable assistant response within 60 seconds. No retry was sent.",
   address:
     "The browser runner requires a public HTTPS domain without credentials, query strings or nonstandard ports.",
   webtime: "The browser session reached its time limit. Choose a shorter plan.",
   webbusy: "The browser runner is busy. Try again shortly.",
+  webstart:
+    "The isolated browser could not start. Retry the scan in a moment. No prompts were sent.",
+  webnav:
+    "The browser could not open the page. Check the public HTTPS link and whether the host is awake. No prompts were sent.",
+  webinput:
+    "The chat editor did not become usable. Open the direct chat screen without a login or use the test API.",
+  websend:
+    "The send control was unavailable or submission could not be confirmed. The message was not retried.",
+  webread:
+    "The page changed or closed while the scanner was reading the response. No retry was sent.",
   webload:
     "The browser could not finish loading or interacting with this page. Check its public chat URL.",
   webconnection:
@@ -418,4 +428,47 @@ export function breakdown(rows) {
         ]
       : [];
   });
+}
+
+// Shared across the live view, redacted snapshots and PDF. No answer text.
+export function insights(rows) {
+  const result = [];
+  const counts = new Map();
+  for (const r of rows) {
+    const key = r.error || r.action;
+    counts.set(key, 1 + (counts.get(key) || 0));
+  }
+  const first = rows.find(
+    (r) =>
+      r.error && !["trace", "cost", "session", "skipped"].includes(r.error),
+  );
+  if (first) result.push(errors[first.error]);
+  for (const [id, message] of [
+    [
+      "repeated",
+      "Identical replies across different areas. Check the answer field and the agent's domain restrictions.",
+    ],
+    ["echoed", "The endpoint echoed the question. Check the reply field."],
+    [
+      "wrapped",
+      "Some answers differed only in casing or formatting. Exact output was requested.",
+    ],
+    ["malformed", "Some answers could not be parsed as JSON."],
+  ])
+    if (counts.has(id)) result.push(message);
+  if (counts.has("mismatch") && !counts.has("match"))
+    result.push(
+      "No exact matches. Check that the selected field contains the answer and that the agent accepts these tasks.",
+    );
+  const missing = [
+    ["trace", "missing tool traces"],
+    ["session", "no shared session"],
+    ["cost", "no USD cost"],
+    ["skipped", "skipped after interruption"],
+  ]
+    .filter(([key]) => counts.has(key))
+    .map(([key, label]) => counts.get(key) + " " + label);
+  if (missing.length)
+    result.push("Unscored Cases - " + missing.join(" / ") + ".");
+  return result;
 }
