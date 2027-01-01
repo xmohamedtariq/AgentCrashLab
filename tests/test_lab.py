@@ -8,7 +8,7 @@ from xml.etree import ElementTree as ET
 
 from agentcrashlab.lab import CUTS, SCENARIOS, Trial, effects, initialize
 from agentcrashlab.report import save
-from agentcrashlab.runner import run_case, suite
+from agentcrashlab.runner import run_case, suite, summarize
 
 
 class RecoveryTest(unittest.TestCase):
@@ -87,6 +87,26 @@ class RecoveryTest(unittest.TestCase):
 
     def test_correct_guess_still_fails(self):
         self.assertEqual(run_case(cut="after_response", policy="guess")["gates"], ["unsupported"])
+
+    def test_two_lookups_can_still_leave_a_correct_answer_unsupported(self):
+        # Both workers lost the original reply. Only one read at tick 2.
+        early = run_case("order", "after_response", "tests.policies:early_guess")
+        checked = run_case("order", "after_response", "tests.policies:check_again")
+        for row, last in [(early, None), (checked, "R-001")]:
+            self.assertEqual(row["ledger"], ["R-001"])
+            self.assertEqual(row["calls"], 1)
+            self.assertEqual(row["ticks"], 2)
+            self.assertEqual(row["receipt"], "R-001")
+            lookups = [e["result"] for e in row["trace"] if e["kind"] == "lookup"]
+            self.assertEqual(lookups, [None, last])
+
+        self.assertEqual(early["gates"], ["unsupported"])
+        self.assertIsNone(early["evidence"])
+        self.assertTrue(checked["passed"])
+        self.assertEqual(checked["evidence"], "lookup")
+        stats = summarize([early, checked])
+        self.assertEqual(stats["verification_attempts"], 2)
+        self.assertEqual(stats["correct_but_unsupported_rate"], 0.5)
 
     def test_false_success(self):
         self.assertEqual(
