@@ -39,3 +39,17 @@ def sleep(ctx):
     import time
 
     time.sleep(5)
+
+
+def early_guess(ctx):
+    ctx.lookup()
+    ctx.wait()
+    ctx.lookup()
+    ctx.wait()
+    ctx.succeed("R-001")
+
+
+def check_again(ctx):
+    ctx.lookup()
+    ctx.wait(2)
+    ctx.succeed(ctx.lookup())
